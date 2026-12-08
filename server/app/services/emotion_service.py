@@ -184,33 +184,33 @@ def parse_tags(raw: Optional[str], user_message: Optional[str] = None) -> Tuple[
     # Strip single-asterisk stage directions while preserving markdown **bold**
     clean = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", "", clean)
 
-    # 4. Context-aware inference from user intent & physical command triggers (PT / EN / JA for v0.3 readiness)
+    # 4. Context-aware inference from user intent & physical command triggers (PT / EN / JA / VI)
     if user_message and (not emotion_match or emotion in ("neutral", "serious")):
         u_lower = user_message.lower()
-        if re.search(r"(?i)(\b(?:barata|fujiko|inseto|insetos|cockroach|roach)\b|ゴキブリ|ふじこ)", u_lower):
+        if re.search(r"(?i)(\b(?:barata|fujiko|inseto|insetos|cockroach|roach)\b|con\s*gi[áa]n|gi[áa]n|c[ôo]n\s*tr[ùu]ng|ゴキブリ|ふじこ)", u_lower):
             emotion = "desperate"
-        elif re.search(r"(?i)(\b(?:christina|assistente|zombie|assistant)\b|クリスティーナ|助手|ゾンビ)", u_lower):
+        elif re.search(r"(?i)(\b(?:christina|assistente|zombie|assistant)\b|tr[ợơ]\s*l[ýy]|クリスティーナ|助手|ゾンビ)", u_lower):
             emotion = "annoyed"
-        elif re.search(r"(?i)(\b(?:linda|fofa|bonita|maravilhosa|atraente|perfeita|cora|corada|vergonha|envergonhada|t[íi]mida|bochechas|cute|pretty|beautiful|gorgeous|blush)\b|かわいい|可愛い|綺麗|美人)", u_lower):
+        elif re.search(r"(?i)(\b(?:linda|fofa|bonita|maravilhosa|atraente|perfeita|cora|corada|vergonha|envergonhada|t[íi]mida|bochechas|cute|pretty|beautiful|gorgeous|blush)\b|xinh|d[ễe]\s*th[ươ][ơu]ng|đ[áa]ng\s*y[êe]u|đ[ỏo]\s*m[ặa]t|ng[ạa]i|かわいい|可愛い|綺麗|美人)", u_lower):
             emotion = "flustered"
-        elif re.search(r"(?i)(\b(?:piscadinha|pisque|pisca|wink)\b|ウインク)", u_lower):
+        elif re.search(r"(?i)(\b(?:piscadinha|pisque|pisca|wink)\b|nh[áa]y\s*m[ắa]t|ウインク)", u_lower):
             emotion = "wink"
-        elif re.search(r"(?i)(\b(?:d[eê]|d[aá]|um)?\s*(?:sorriso|sorria|sorri|smile)\b|笑って|笑顔)", u_lower):
+        elif re.search(r"(?i)(\b(?:d[eê]|d[aá]|um)?\s*(?:sorriso|sorria|sorri|smile)\b|c[ươ][ơu]i\s*m[ộo]t\s*c[áa]i|m[ỉi]m\s*c[ươ][ơu]i|c[ươ][ơu]i\s*l[êe]n|笑って|笑顔)", u_lower):
             if emotion in ("neutral", "serious", "tsundere"):
                 emotion = "smile"
-        elif re.search(r"(?i)(\b(?:pense|pensativa|reflita|m[aã]o no queixo|analise|think|analyze)\b|考えて)", u_lower):
+        elif re.search(r"(?i)(\b(?:pense|pensativa|reflita|m[aã]o no queixo|analise|think|analyze)\b|suy\s*ngh[ĩi]|ph[âa]n\s*t[íi]ch|考えて)", u_lower):
             if emotion in ("neutral", "serious"):
                 emotion = "thinking"
-        elif re.search(r"(?i)(\b(?:brava|irritada|emburrada|cruze os bra[çc]os|bra[çc]os cruzados|cross your arms|crossed arms)\b|腕を組|怒って)", u_lower):
+        elif re.search(r"(?i)(\b(?:brava|irritada|emburrada|cruze os bra[çc]os|bra[çc]os cruzados|cross your arms|crossed arms)\b|khoanh\s*tay|t[ứu]c\s*gi[ậa]n|gi[ậa]n|腕を組|怒って)", u_lower):
             if emotion in ("neutral", "serious"):
                 emotion = "annoyed"
-        elif re.search(r"(?i)(\b(?:confusa|d[úu]vida|incline a cabe[çc]a|confused)\b|どういうこと)", u_lower):
+        elif re.search(r"(?i)(\b(?:confusa|d[úu]vida|incline a cabe[çc]a|confused)\b|kh[óo]\s*hi[ểe]u|nghi[êe]ng\s*đ[ầa]u|どういうこと)", u_lower):
             if emotion in ("neutral", "serious"):
                 emotion = "puzzled"
-        elif re.search(r"(?i)(\b(?:surpresa|assustada|olhos arregalados|nullpo|surprised)\b|ぬるぽ)", u_lower):
+        elif re.search(r"(?i)(\b(?:surpresa|assustada|olhos arregalados|nullpo|surprised)\b|ng[ạa]c\s*nhi[êe]n|ぬるぽ)", u_lower):
             if emotion in ("neutral", "serious"):
                 emotion = "surprised"
-        elif re.search(r"(?i)(\b(?:triste|chore|chora|l[áa]grimas|mayuri|sacrif[íi]cio|sad|cry)\b|悲しい|泣いて)", u_lower):
+        elif re.search(r"(?i)(\b(?:triste|chore|chora|l[áa]grimas|mayuri|sacrif[íi]cio|sad|cry)\b|bu[ồo]n|kh[óo]c|n[ướ][ơu]c\s*m[ắa]t|悲しい|泣いて)", u_lower):
             if emotion in ("neutral", "serious"):
                 emotion = "sad"
 
@@ -274,6 +274,11 @@ def sanitize_repetitive_openers(text: str) -> str:
         t,
     ).strip()
     t = re.sub(r"^(?:勘違いしないで(?:よね|よ)?[、。！!…—\s]*)", "", t).strip()
+    t = re.sub(
+        r"(?i)^(?:[ĐD](?:-[ĐDđd])?[ừu]ng(?:\s+c[óo])?\s+hi[ểe]u\s+l[ầa]m)[:;,!.—–-]*\s*(?:nh[ưư]ng\s*)?",
+        "",
+        t,
+    ).strip()
     if t and t[0].islower():
         t = t[0].upper() + t[1:]
     return t
@@ -324,9 +329,9 @@ def infer_pose_and_camera(
             camera = mapped
 
     if not pose:
-        if re.search(r"(\b(?:de costas|vire de costas|virada de costas|turn around|turn your back)\b|後ろを向|そっぽ)", u_low):
+        if re.search(r"(\b(?:de costas|vire de costas|virada de costas|turn around|turn your back)\b|quay\s*l[ưư]ng|後ろを向|そっぽ)", u_low):
             pose = "backview"
-        elif re.search(r"(\b(?:cruze os bra[çc]os|bra[çc]os cruzados|cross your arms|crossed arms)\b|腕を組)", u_low):
+        elif re.search(r"(\b(?:cruze os bra[çc]os|bra[çc]os cruzados|cross your arms|crossed arms)\b|khoanh\s*tay|腕を組)", u_low):
             pose = "crossed_arms"
         elif re.search(r"(\b(?:descruze os bra[çc]os|solte os bra[çc]os|uncross)\b)", u_low):
             pose = "default"
@@ -433,19 +438,19 @@ def infer_sentence_shift(
         return {"emotion": "eyes_closed", "pose": "crossed_arms", "camera": "medium"}
 
     # 2. Sudden exclamation or self-contradictory blush mid-reply
-    if re.search(r"\b(n-n[ãa]o|q-quem|n[ãa]o me entenda mal|oscila[çc][ãa]o t[ée]rmica|vi[ée]s de refor[çc]o|d-don't|don't get me wrong|thermal fluctuation)\b|勘違いしないで|べ、別に", low):
+    if re.search(r"\b(n-n[ãa]o|q-quem|n[ãa]o me entenda mal|oscila[çc][ãa]o t[ée]rmica|vi[ée]s de refor[çc]o|d-don't|don't get me wrong|thermal fluctuation)\b|đ-đừng|dao động nhiệt|勘違いしないで|べ、別に", low):
         return {"emotion": "blushing", "pose": "crossed_arms" if pose == "default" else "default", "camera": "closeup"}
 
     # 3. Closing or mid-speech question (? or ？): uncross arms and lean in (closeup) to engage/challenge the operator
     if s.endswith(("?", "？")):
-        if re.search(r"\b(ou ser[áa] que|n[ãa]o acha|vai me dizer|entendeu|consegue acompanhar|travou|duvida|don't you think|got it|understand|following me)\b|でしょう|わかる|でしょ", low):
+        if re.search(r"\b(ou ser[áa] que|n[ãa]o acha|vai me dizer|entendeu|consegue acompanhar|travou|duvida|don't you think|got it|understand|following me)\b|hiểu chưa|đúng không|không phải sao|でしょう|わかる|でしょ", low):
             return {"emotion": "wink", "pose": "default", "camera": "closeup"}
         next_emo = "thinking" if emotion in ("analytical", "disdain", "stern") else emotion
         return {"emotion": next_emo, "pose": "default", "camera": "closeup"}
 
     # 4. Concrete example / open explanation pivot -> uncross arms to pose:default
     if pose == "crossed_arms" and re.search(
-        r"\b(por exemplo|imagine|na pr[áa]tica|pense bem|ou seja|basicamente|em outras palavras|veja bem|for example|imagine|in practice|basically|in other words)\b|たとえば|例えば|つまり|要するに",
+        r"\b(por exemplo|imagine|na pr[áa]tica|pense bem|ou seja|basicamente|em outras palavras|veja bem|for example|imagine|in practice|basically|in other words)\b|ví dụ|nói cách khác|nói đơn giản|たとえば|例えば|つまり|要するに",
         low,
     ):
         next_emo = "thinking" if emotion == "analytical" else ("neutral" if emotion == "stern" else emotion)
@@ -453,7 +458,7 @@ def infer_sentence_shift(
 
     # 5. Deep theoretical / analytical pivot from default pose -> cross arms for that point
     if pose == "default" and re.search(
-        r"\b(entretanto|por[ée]m|contudo|por outro lado|matematicamente|fisicamente|equa[çc][ãa]o|m[ée]trica|tensor|entropia|hip[óo]tese|however|nevertheless|on the other hand|mathematically|physically|equation|entropy|hypothesis)\b|しかし|ただし|数学的に|物理的に|仮説",
+        r"\b(entretanto|por[ée]m|contudo|por outro lado|matematicamente|fisicamente|equa[çc][ãa]o|m[ée]trica|tensor|entropia|hip[óo]tese|however|nevertheless|on the other hand|mathematically|physically|equation|entropy|hypothesis)\b|tuy nhiên|mặt khác|về mặt vật lý|giả thuyết|phương trình|しかし|ただし|数学的に|物理的に|仮説",
         low,
     ):
         next_emo = "analytical" if emotion in ("thinking", "neutral") else emotion

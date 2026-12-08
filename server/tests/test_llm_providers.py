@@ -174,6 +174,14 @@ class TestLLMProvidersAndVision(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(used_model, "model-ok")
         self.assertIn("Olá.", raw)
 
+    def test_error_parsing_and_localized_formatting(self):
+        from app.services.llm.gemini import extract_gemini_error_message, format_provider_error
+
+        raw_json = json.dumps({"error": {"code": 503, "message": "High demand"}})
+        self.assertEqual(extract_gemini_error_message(raw_json), "High demand")
+        self.assertEqual(format_provider_error(503, "[GEMINI • gemini-3.6-flash] High demand", "vi"), "[LỖI 503] [GEMINI • gemini-3.6-flash] High demand")
+        self.assertEqual(format_provider_error(0, "Timeout", "en"), "[ERROR NET] Timeout")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AffectState,
   CameraFraming,
@@ -26,13 +26,13 @@ import { ChatFeedStream } from './components/ChatFeedStream';
 import { CompanionPanel } from './components/CompanionPanel';
 import { PromptBar } from './components/PromptBar';
 import { ToolApprovalCard } from './components/ToolApprovalCard';
-import { Phone, MicOff, X, Sparkles, Eye, Upload } from 'lucide-react';
+import { Phone, X, Sparkles, Eye, Upload } from 'lucide-react';
 import { normalizeAppLang } from './i18n';
 import { usePersistedSettings } from './hooks/usePersistedSettings';
 import { useToolApprovals } from './hooks/useToolApprovals';
 import { useIdleInitiative } from './hooks/useIdleInitiative';
-import { useVoiceInput } from './hooks/useVoiceInput';
 import { useChatTurn } from './hooks/useChatTurn';
+import { useDiscordBridge } from './hooks/useDiscordBridge';
 import { useVision } from './hooks/useVision';
 import { useVisionCoPilot } from './hooks/useVisionCoPilot';
 import { CloudVisionConsentModal } from './components/vision/CloudVisionConsentModal';
@@ -140,7 +140,6 @@ export const App: React.FC = () => {
     handleToggleScanlines,
     handleToggleEmotionHud,
     handleToggleStream,
-    handleToggleMicMode,
     handleSelectUiLang,
     handleSelectConvLang,
     buildSpeakOptions,
@@ -281,9 +280,9 @@ export const App: React.FC = () => {
           }
           const bootSessionId = sessionIdRef.current;
           void refreshPersonaMemories(health);
-          let bootLang = 'pt';
+          let bootLang = 'vi';
           try {
-            bootLang = localStorage.getItem('amadeus_ui_lang') || 'pt';
+            bootLang = localStorage.getItem('amadeus_ui_lang') || 'vi';
           } catch {}
           void hydrateCognitiveState(normalizeAppLang(bootLang), bootSessionId);
           BackendService.listSessions().then((remoteSessions) => {
@@ -385,24 +384,15 @@ export const App: React.FC = () => {
     prepareTurnVisionPayload: vision.prepareTurnVisionPayload,
   });
 
-  const {
-    isListening,
-    setIsListening,
-    interimTranscript,
-    setInterimTranscript,
-    micError,
-    setMicError,
-    handleToggleMic,
-  } = useVoiceInput({
+  // Microphone / STT input is disabled in this setup (text chat in Vietnamese + Japanese Kurisu voice).
+  const isListening = false;
+
+  const { discordStatus } = useDiscordBridge({
     callState,
-    voiceSettings,
-    convLang,
-    apiKey,
+    backendHealth,
     isProcessing,
-    anyModalOpen: isMemoryModalOpen || isSettingsModalOpen || isLegalModalOpen,
-    micUnsupportedMsg: t.appNotices.micUnsupported,
-    onTranscript: handleSendMessage,
-    setCurrentEmotion,
+    isSpeaking,
+    handleSendMessage,
   });
 
   useIdleInitiative({
@@ -539,8 +529,6 @@ export const App: React.FC = () => {
 
   const handleEndCall = () => {
     resetActiveTurn(true);
-    setIsListening(false);
-    setInterimTranscript('');
     if (history.length > 0) {
       void BackendService.closeSession(sessionId);
     }
@@ -650,6 +638,7 @@ export const App: React.FC = () => {
               ? 'DEDIC.'
               : 'AUTO'
         }
+        discordStatus={discordStatus}
       />
 
       {vision.visionError && (
@@ -658,18 +647,6 @@ export const App: React.FC = () => {
             <Eye className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
             <span className="flex-1">{vision.visionError}</span>
             <button onClick={() => vision.setVisionError(null)} className="shrink-0 hover:text-white" aria-label="Dismiss">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {micError && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-2xl px-4">
-          <div className="flex items-start gap-2 p-2.5 rounded border border-orange-500/50 bg-[#261505]/95 text-amber-200 text-xs font-sans shadow-lg">
-            <MicOff className="w-4 h-4 shrink-0 mt-0.5 text-orange-400" />
-            <span className="flex-1">{micError}</span>
-            <button onClick={() => setMicError(null)} className="shrink-0 hover:text-white" title="Fechar aviso">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -733,11 +710,6 @@ export const App: React.FC = () => {
               <PromptBar
                 lang={uiLang}
                 onSendMessage={handleSendMessage}
-                isListening={isListening}
-                onToggleMic={handleToggleMic}
-                micMode={voiceSettings.micMode || 'ptt'}
-                onToggleMicMode={handleToggleMicMode}
-                interimTranscript={interimTranscript}
                 voiceEnabled={voiceSettings.enabled}
                 onToggleVoice={() => {
                   const next = !voiceSettings.enabled;
@@ -847,11 +819,6 @@ export const App: React.FC = () => {
               <ControlBar
                 lang={uiLang}
                 onSendMessage={handleSendMessage}
-                isListening={isListening}
-                onToggleMic={handleToggleMic}
-                micMode={voiceSettings.micMode || 'ptt'}
-                onToggleMicMode={handleToggleMicMode}
-                interimTranscript={interimTranscript}
                 voiceEnabled={voiceSettings.enabled}
                 onToggleVoice={() => {
                   const next = !voiceSettings.enabled;

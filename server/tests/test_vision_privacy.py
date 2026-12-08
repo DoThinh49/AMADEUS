@@ -20,6 +20,7 @@ class TestVisionPrivacy(unittest.TestCase):
             "OPENAI_API_KEY=sk-proj-1234567890abcdefghij\n"
             "GROQ=gsk_abcdefghijklmnopqrstuvwx\n"
             "GEMINI=AIzaSyDummyKey123456789012345678\n"
+            "DISCORD=M" + ("A" * 25) + "." + ("B" * 6) + "." + ("C" * 38) + "\n"
             "GITHUB=ghp_1234567890abcdefghij123456\n"
             "Authorization: Bearer supersecretbearertoken1234567890\n"
             "DB_PASSWORD=myStrongPassword99!\n"

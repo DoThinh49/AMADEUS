@@ -1,3 +1,4 @@
+import json
 import re
 import time
 from typing import Any, List, Dict, Optional, Tuple
@@ -79,13 +80,51 @@ class GeminiError(Exception):
         self.code = code
         self.message = message
 
+
+def extract_gemini_error_message(body_text: str, fallback: str = "Unknown provider error") -> str:
+    """Extracts a concise provider error message from JSON responses when available."""
+    raw = (body_text or "").strip()
+    if not raw:
+        return fallback
+    if raw.startswith("{"):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                err_obj = parsed.get("error")
+                if isinstance(err_obj, dict) and err_obj.get("message"):
+                    return str(err_obj["message"]).strip()
+                if parsed.get("message"):
+                    return str(parsed["message"]).strip()
+        except ValueError:
+            pass
+    return raw
+
+
+def format_provider_error(code: int, message: str, lang: str = "pt") -> str:
+    """Formats a user-facing provider error prefix in the active conversation language."""
+    norm = (lang or "pt").strip().lower()[:2]
+    tags = {
+        "vi": ("LỖI", "MẠNG"),
+        "en": ("ERROR", "NET"),
+        "ja": ("エラー", "回線"),
+        "pt": ("ERRO", "REDE"),
+    }
+    err_word, net_word = tags.get(norm, tags["pt"])
+    if code:
+        return f"[{err_word} {code}] {message}"
+    return f"[{err_word} {net_word}] {message}" if message else f"[{err_word}]"
+
 def score_model(name: str) -> float:
-    match = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
+    low = name.lower()
+    if low.startswith("gemma"):
+        gemma_m = re.search(r"gemma-(\d+(?:\.\d+)?)", low)
+        return (float(gemma_m.group(1)) if gemma_m else 0.0) * 10 - 500
+    match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
     version = float(match.group(1)) if match else 0.0
     score = version * 100
-    if "lite" in name:
+    if "lite" in low:
         score -= 30
-    if "preview" in name or "exp" in name:
+    if "preview" in low or "exp" in low:
         score -= 10
     return score
 
@@ -110,7 +149,7 @@ async def gemini_request(client: httpx.AsyncClient, method: str, path: str, api_
                     data = parsed
             except ValueError:
                 data = {}
-        msg = (data.get("error") or {}).get("message") or res.text or "Erro desconhecido"
+        msg = extract_gemini_error_message(res.text) if not data else ((data.get("error") or {}).get("message") or extract_gemini_error_message(res.text))
         raise GeminiError(res.status_code, msg)
 
     try:
@@ -133,8 +172,11 @@ async def get_candidate_models(client: httpx.AsyncClient, api_key: str, model_ca
             m["name"].replace("models/", "")
             for m in data.get("models", [])
             if "generateContent" in m.get("supportedGenerationMethods", [])
-            and m["name"].replace("models/", "").startswith("gemini")
-            and not re.search(r"tts|image|audio|live|embedding", m["name"])
+            and m["name"].replace("models/", "").startswith(("gemini", "gemma"))
+            and not re.search(
+                r"tts|image|audio|live|embedding|transcribe|robotics|computer-use|nano-banana",
+                m["name"],
+            )
         ]
         if usable:
             _gemini_usable_cache[fp] = (now, list(usable))

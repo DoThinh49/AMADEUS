@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getUiText } from '../i18n';
 import { CameraFraming, CameraMode, CharacterPose, Emotion, MouthState } from '../types/amadeus';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../services/spriteCatalog';
 import { SpeechService } from '../services/speechService';
 import { Camera, User } from 'lucide-react';
+import { KurisuHologramSvg } from './PersonaAvatar';
 
 interface AmadeusSpriteViewProps {
   emotion: Emotion;
@@ -477,20 +478,11 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
                 }`}
               />
               <div className="relative w-28 h-28 rounded-full bg-gradient-to-b from-[#1c140e] to-[#090706] border-2 border-orange-400 shadow-[0_0_35px_rgba(249,115,22,0.35)] flex items-center justify-center overflow-hidden">
-                <svg
-                  viewBox="0 0 100 100"
+                <KurisuHologramSvg
                   className={`w-20 h-20 text-orange-400 transition-transform duration-300 ${
                     isSpeaking ? 'scale-105' : 'scale-100'
                   }`}
-                  fill="currentColor"
-                >
-                  <path
-                    d="M50 20 A18 18 0 0 0 32 38 C32 46 36 51 40 54 C30 58 20 68 18 82 C28 85 40 86 50 86 C60 86 72 85 82 82 C80 68 70 58 60 54 C64 51 68 46 68 38 A18 18 0 0 0 50 20 Z"
-                    opacity="0.85"
-                  />
-                  <path d="M30 38 Q25 50 28 65 Q33 55 35 48 Z" opacity="0.6" />
-                  <path d="M70 38 Q75 50 72 65 Q67 55 65 48 Z" opacity="0.6" />
-                </svg>
+                />
               </div>
             </div>
 

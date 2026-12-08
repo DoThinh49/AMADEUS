@@ -288,6 +288,41 @@ class TestVoicePipelineResilience(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(edge_calls, 1)
                 self.assertTrue(r1["cached"] != r2["cached"])
 
+    async def test_local_workers_skip_spawn_when_unconfigured(self):
+        with patch.object(QwenTTSManager, "resolve_target_url", return_value="http://127.0.0.1:8005"), \
+             patch.object(QwenTTSManager, "is_worker_healthy", new_callable=AsyncMock, return_value=False), \
+             patch.object(QwenTTSManager, "get_python_executable", return_value=sys.executable), \
+             patch("app.services.qwen_tts.qwen_manager._unavailable_pythons", set()), \
+             patch("app.services.qwen_tts.qwen_manager.importlib.util.find_spec", return_value=None), \
+             patch.object(QwenTTSManager, "start_worker_process") as mock_qwen_start:
+            self.assertFalse(await QwenTTSManager.ensure_worker(max_wait_sec=0.2))
+            mock_qwen_start.assert_not_called()
+
+        with patch("app.services.rvc.rvc_manager._skip_logged", False), \
+             patch.object(RVCManager, "has_local_weights", return_value=False), \
+             patch("app.services.rvc.rvc_manager.subprocess.Popen") as mock_rvc_popen:
+            self.assertFalse(RVCManager.start_worker_process())
+            mock_rvc_popen.assert_not_called()
+
+    async def test_edge_tts_first_chunk_failure_raises_http_before_streaming(self):
+        from fastapi import HTTPException
+
+        async def broken_edge_stream(*_args, **_kwargs):
+            if False:
+                yield b""
+            raise HTTPException(status_code=502, detail="Edge-TTS failed early")
+
+        with patch("app.services.voice_service.check_edge_tts_available", return_value=True), \
+             patch("app.services.voice_service.generate_edge_tts_stream", side_effect=broken_edge_stream):
+            with self.assertRaises(HTTPException) as ctx:
+                await synthesize_speech(
+                    text="Xin chào",
+                    engine="edge_rvc",
+                    use_rvc=False,
+                    lang="vi",
+                )
+            self.assertEqual(ctx.exception.status_code, 502)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 import os
 import sys
+import importlib.util
 import subprocess
 import asyncio
 from typing import Optional
@@ -24,6 +25,7 @@ WORKER_URL = "http://127.0.0.1:8001"
 
 _worker_process: Optional[subprocess.Popen] = None
 _spawn_lock: Optional[asyncio.Lock] = None
+_skip_logged: bool = False
 
 
 def _get_spawn_lock() -> asyncio.Lock:
@@ -54,24 +56,48 @@ class RVCManager:
         return None
 
     @classmethod
+    def has_local_weights(cls) -> bool:
+        weights_dir = os.path.join(SERVER_DIR, "weights")
+        if not os.path.isdir(weights_dir):
+            return False
+        for _, _, files in os.walk(weights_dir):
+            for f in files:
+                if f.endswith(".pth") and not f.startswith("hubert") and not f.startswith("rmvpe"):
+                    return True
+        return False
+
+    @classmethod
     def start_worker_process(cls) -> bool:
-        global _worker_process
+        global _worker_process, _skip_logged
         if _worker_process is not None and _worker_process.poll() is None:
             return True
+        if not cls.has_local_weights():
+            if not _skip_logged:
+                _skip_logged = True
+                print("[RVC Manager] Skipping local RVC worker spawn: no custom .pth weights found in weights/.")
+            return False
         py_exe = cls.get_python_executable()
         if not py_exe or not os.path.exists(WORKER_SCRIPT):
             print(f"[RVC Manager] Cannot start worker: python or script missing ({py_exe})")
             return False
+        if (
+            os.path.normcase(os.path.abspath(py_exe)) == os.path.normcase(os.path.abspath(sys.executable))
+            and importlib.util.find_spec("torch") is None
+        ):
+            if not _skip_logged:
+                _skip_logged = True
+                print(f"[RVC Manager] Skipping local RVC worker spawn: 'torch' is not installed in {py_exe}.")
+            return False
 
         try:
             print(f"[RVC Manager] Launching background RVC worker via {py_exe} on port 8001...")
-            # On Windows, DETACHED_PROCESS flag allows worker to run independently
             creationflags = 0
             if sys.platform == "win32":
-                creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+                # CREATE_NO_WINDOW prevents Windows from flashing console windows for python.exe
+                creationflags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
 
             env = os.environ.copy()
-            for secret_key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "YOUTUBE_API_KEY"):
+            for secret_key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "YOUTUBE_API_KEY", "DISCORD_BOT_TOKEN"):
                 env.pop(secret_key, None)
 
             _worker_process = subprocess.Popen(

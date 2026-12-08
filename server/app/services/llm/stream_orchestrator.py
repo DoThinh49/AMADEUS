@@ -16,7 +16,12 @@ from app.services.emotion_service import (
     infer_sentence_shift,
     parse_tags,
 )
-from app.services.llm.gemini import GeminiError, build_gemini_generation_config, is_gemini_retryable_400
+from app.services.llm.gemini import (
+    GeminiError,
+    build_gemini_generation_config,
+    format_provider_error,
+    is_gemini_retryable_400,
+)
 from app.services.llm.providers import (
     build_gemini_contents as _build_gemini_contents,
     build_openai_messages as _build_openai_messages,
@@ -370,6 +375,7 @@ class StreamOrchestratorMixin:
                                 async for kind, val in source:
                                     if kind == "fallback":
                                         fallback_attempts += 1
+                                        logger.warning("[OpenAmadeus Core] Stream fallback (%s); trying next candidate...", val)
                                         continue
                                     if kind == "model":
                                         locked_raw_model = val
@@ -514,7 +520,7 @@ class StreamOrchestratorMixin:
 
         except GeminiError as e:
             completed = not spoken
-            err_msg = f"[ERRO {e.code or 'REDE'}] {e.message}"
+            err_msg = format_provider_error(e.code, e.message, req_lang)
             recorded = _record_stream("error")
             if spoken:
                 yield {"event": "error", "message": err_msg}
@@ -530,7 +536,7 @@ class StreamOrchestratorMixin:
                 yield {"event": "done", "response": err.model_dump()}
         except Exception as e:  # noqa: BLE001
             completed = not spoken
-            err_msg = f"[ERRO] {e}"
+            err_msg = format_provider_error(0, str(e), req_lang)
             recorded = _record_stream("error")
             if spoken:
                 yield {"event": "error", "message": err_msg}

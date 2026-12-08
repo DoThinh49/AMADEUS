@@ -36,6 +36,11 @@ FILLER_PHRASES: Dict[str, List[str]] = {
         "えっと、確認するね...",
         "少し待ってて...",
     ],
+    "vi": [
+        "Để tôi kiểm tra...",
+        "Chờ một chút...",
+        "Khoan đã, đợi xíu...",
+    ],
 }
 
 
@@ -45,6 +50,8 @@ def normalize_filler_lang(lang: str) -> str:
         return "ja"
     if low.startswith("en"):
         return "en"
+    if low.startswith("vi"):
+        return "vi"
     return "pt"
 
 

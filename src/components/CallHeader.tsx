@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare,
   Video,
@@ -9,14 +9,13 @@ import {
   RefreshCw,
   Scale,
   Volume2,
-  Mic,
   Sliders,
   Activity,
   Eye,
 } from 'lucide-react';
 import { AIStatus } from '../services/llmCatalog';
 import { BackendHealth } from '../services/backendService';
-import { AppLanguage, ClientTurnTelemetry, LLMFallbackSettings, SettingsSectionId, VoiceSettings } from '../types/amadeus';
+import { AppLanguage, ClientTurnTelemetry, DiscordBridgeStatus, LLMFallbackSettings, SettingsSectionId, VoiceSettings } from '../types/amadeus';
 import { getUiText, normalizeAppLang } from '../i18n';
 
 interface CallHeaderProps {
@@ -46,6 +45,7 @@ interface CallHeaderProps {
   onToggleCanonicalJp?: () => void;
   visionLive?: boolean;
   visionModeLabel?: string;
+  discordStatus?: DiscordBridgeStatus | null;
 }
 
 export const CallHeader: React.FC<CallHeaderProps> = ({
@@ -75,6 +75,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
   onToggleCanonicalJp,
   visionLive = false,
   visionModeLabel,
+  discordStatus = null,
 }) => {
   const effectiveUiLang = uiLang ? normalizeAppLang(uiLang) : normalizeAppLang(lang);
   const effectiveConvLang = convLang ? normalizeAppLang(convLang) : normalizeAppLang(voiceSettings?.lang || lang);
@@ -109,7 +110,6 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
 
   const isTtsStrict = voiceSettings?.allowTtsFallback === false;
   const isLlmStrict = llmSettings?.allowModelFallback === false;
-  const isSttDedicated = voiceSettings?.sttKeyMode === 'separate';
 
   const aiLabel =
     aiStatus.kind === 'online'
@@ -193,6 +193,29 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
 
       {/* Right: Interactive Subsystem Status Pills & Workbench Controls */}
       <div className="flex items-center gap-1.5 text-xs">
+        {/* Discord Live Chat Bridge Pill */}
+        {discordStatus?.configured && (
+          <div
+            title={
+              discordStatus.connected
+                ? `Discord Bridge ON (${discordStatus.botUser || 'Bot'} • #${discordStatus.channelId})`
+                : discordStatus.lastError || 'Discord Bridge connecting...'
+            }
+            className={`hidden md:flex items-center gap-1.5 px-2 py-1 rounded border text-[10px] font-mono ${
+              discordStatus.connected
+                ? 'bg-indigo-950/70 border-indigo-400/50 text-indigo-200'
+                : 'bg-rose-950/60 border-rose-500/50 text-rose-200'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                discordStatus.connected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+              }`}
+            />
+            <span>DISCORD</span>
+          </div>
+        )}
+
         {/* LLM Subsystem Pill */}
         <button
           type="button"
@@ -209,7 +232,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
                 : 'bg-zinc-800 text-zinc-400 border-zinc-700'
             }`}
           >
-            {isLlmStrict ? 'Fixo' : 'Cascata'}
+            {isLlmStrict ? t.modeFixed : t.modeCascade}
           </span>
         </button>
 
@@ -230,7 +253,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
                   : 'bg-zinc-800 text-zinc-400 border-zinc-700'
               }`}
             >
-              {isTtsStrict ? 'Estrito' : 'Cascata'}
+              {isTtsStrict ? t.modeStrict : t.modeCascade}
             </span>
           </button>
           {ttfaMs != null && (() => {
@@ -290,30 +313,10 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
           </span>
         </button>
 
-        {/* Whisper STT Subsystem Pill */}
-        <button
-          type="button"
-          onClick={() => onOpenSettingsWithSection?.('whisper')}
-          title="Configurar Whisper STT, Chave Dedicada e VAD"
-          className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-900/90 border border-zinc-800 hover:border-orange-500/50 transition-colors"
-        >
-          <Mic className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="text-[11px] text-zinc-200 font-medium">Whisper</span>
-          <span
-            className={`text-[9px] px-1.5 py-0.2 rounded border uppercase ${
-              isSttDedicated
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-zinc-800 text-zinc-400 border-zinc-700'
-            }`}
-          >
-            {isSttDedicated ? t.sttDedicated : t.sttUnified}
-          </span>
-        </button>
-
         {/* ChromaDB + SQLite indicator / Backend Offline retry pill */}
         {backendHealth ? (
           <span
-            title={`${t.ragStorageTitle}: ChromaDB (${backendHealth.chromaCount} vetores) / SQLite (${backendHealth.totalSessions})`}
+            title={`${t.ragStorageTitle}: ChromaDB (${backendHealth.chromaCount} ${t.cortexVectors}) / SQLite (${backendHealth.totalSessions})`}
             className="hidden 2xl:flex items-center gap-1 px-2 py-1 rounded border border-sky-500/30 bg-zinc-900/90 text-[10px] text-sky-400"
           >
             <Database className="w-3 h-3" />
@@ -342,6 +345,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
               aria-label={t.uiLangSelectorTitle}
               className="bg-transparent text-[11px] font-bold text-amber-200 focus:outline-none cursor-pointer"
             >
+              <option value="vi" className="bg-zinc-900 text-zinc-100">VI</option>
               <option value="pt" className="bg-zinc-900 text-zinc-100">PT</option>
               <option value="en" className="bg-zinc-900 text-zinc-100">EN</option>
               <option value="ja" className="bg-zinc-900 text-zinc-100">JA</option>
@@ -359,6 +363,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
               aria-label={t.convLangSelectorTitle}
               className="bg-transparent text-[11px] font-bold text-orange-300 focus:outline-none cursor-pointer"
             >
+              <option value="vi" className="bg-zinc-900 text-zinc-100">VI</option>
               <option value="pt" className="bg-zinc-900 text-zinc-100">PT</option>
               <option value="en" className="bg-zinc-900 text-zinc-100">EN</option>
               <option value="ja" className="bg-zinc-900 text-zinc-100">JA</option>
@@ -418,7 +423,7 @@ export const CallHeader: React.FC<CallHeaderProps> = ({
             className="hidden sm:flex items-center gap-1 px-2 py-1 rounded border border-zinc-800 bg-zinc-900/90 text-zinc-400 hover:text-orange-400 hover:border-orange-500/50 transition-colors text-[10px] font-bold"
           >
             <RefreshCw className="w-3 h-3 text-orange-400" />
-            <span>REINICIAR</span>
+            <span>{t.resetCallBtn}</span>
           </button>
         )}
 

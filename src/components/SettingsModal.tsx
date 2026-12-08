@@ -6,7 +6,6 @@ import {
   Check,
   Cpu,
   Layers,
-  Mic,
   Sliders,
   Shield,
   Eye,
@@ -32,7 +31,6 @@ import { DEFAULT_TTS_FALLBACKS } from '../hooks/usePersistedSettings';
 import { DEFAULT_VISION_SETTINGS, type VisionSettings } from '../services/vision/types';
 import { CortexTab } from './settings/CortexTab';
 import { VoiceTab } from './settings/VoiceTab';
-import { WhisperTab } from './settings/WhisperTab';
 import { VisionTab } from './settings/VisionTab';
 import { DisplayTab } from './settings/DisplayTab';
 import { SystemTab } from './settings/SystemTab';
@@ -67,9 +65,8 @@ interface SettingsModalProps {
 }
 
 const CAPSULE_SECTIONS: { id: SettingsSectionId; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'cortex', label: 'CÓRTEX', icon: Cpu },
+  { id: 'cortex', label: 'CORTEX', icon: Cpu },
   { id: 'voice', label: 'VOICE', icon: Volume2 },
-  { id: 'whisper', label: 'WHISPER', icon: Mic },
   { id: 'vision', label: 'VISION', icon: Eye },
   { id: 'display', label: 'DISPLAY', icon: Sliders },
   { id: 'system', label: 'SYSTEM', icon: Shield },
@@ -331,18 +328,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleTestVoice = async () => {
     setIsTestingVoice(true);
     setVoiceTestError(null);
+    const useCanonicalJa = Boolean(voiceSettings.canonicalJpVoice) && currentConvLang !== 'ja';
+    const targetLang = useCanonicalJa ? 'ja-JP' : getBcp47Lang(currentConvLang);
+    const targetNeural = useCanonicalJa
+      ? (voiceSettings.neuralVoice?.startsWith('ja-JP') ? voiceSettings.neuralVoice : 'ja-JP-NanamiNeural')
+      : (
+          voiceSettings.neuralVoice ||
+          (currentConvLang === 'vi'
+            ? 'vi-VN-HoaiMyNeural'
+            : currentConvLang === 'en'
+              ? 'en-US-JennyNeural'
+              : currentConvLang === 'ja'
+                ? 'ja-JP-NanamiNeural'
+                : 'pt-BR-FranciscaNeural')
+        );
     const sampleText =
-      (voiceSettings.engine || 'qwen3') === 'qwen3'
-        ? t.voiceSec.testPhraseQwen
-        : voiceSettings.engine === 'kokoro'
-          ? t.voiceSec.testPhraseKokoro
-          : voiceSettings.neuralVoice?.startsWith('ja-JP')
-            ? 'こんにちは！神経接続および音声合成テスト完了。'
+      useCanonicalJa || targetNeural.startsWith('ja-JP') || currentConvLang === 'ja'
+        ? 'こんにちは！神経接続および音声合成テスト完了。'
+        : (voiceSettings.engine || 'qwen3') === 'qwen3'
+          ? t.voiceSec.testPhraseQwen
+          : voiceSettings.engine === 'kokoro'
+            ? t.voiceSec.testPhraseKokoro
             : t.voiceSec.testPhraseDefault;
 
     try {
       await SpeechService.speak(sampleText, {
-        lang: getBcp47Lang(currentConvLang),
+        lang: targetLang,
         voiceURI: voiceSettings.voiceURI,
         rate: voiceSettings.rate,
         pitch: voiceSettings.pitch,
@@ -353,7 +364,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         emotion: 'neutral',
         stream: (voiceSettings.engine || 'qwen3') === 'qwen3' ? Boolean(voiceSettings.stream) : false,
         useNeural: voiceSettings.useNeural !== false,
-        neuralVoice: voiceSettings.neuralVoice || 'pt-BR-FranciscaNeural',
+        neuralVoice: targetNeural,
         useRvc: Boolean(voiceSettings.useRvc),
         rvcModel: voiceSettings.rvcModel || 'KurisuRVCv147',
         rvcPitch: voiceSettings.rvcPitch ?? 0,
@@ -399,9 +410,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       tabRefs.current[nextIdx]?.focus();
     }
   };
-
-  const isMainKeyGroq = tempApiKey.trim().startsWith('gsk_');
-  const sttMode = voiceSettings.sttKeyMode || 'unified';
 
   return (
     <dialog
@@ -549,18 +557,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             )}
 
-            {activeSection === 'whisper' && (
-              <WhisperTab
-                t={t}
-                voiceSettings={voiceSettings}
-                onSaveVoiceSettings={onSaveVoiceSettings}
-                sttMode={sttMode}
-                isMainKeyGroq={isMainKeyGroq}
-                tempSttKey={tempSttKey}
-                setTempSttKey={setTempSttKey}
-              />
-            )}
-
             {activeSection === 'vision' && (
               <VisionTab
                 visionSettings={visionSettings}
@@ -602,7 +598,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 handleResetAffectPad={handleResetAffectPad}
                 affectResetNotice={affectResetNotice}
                 tempApiKey={tempApiKey}
-                tempSttKey={tempSttKey}
                 effectiveServerProvider={effectiveServerProvider}
                 setActiveSection={setActiveSection}
               />

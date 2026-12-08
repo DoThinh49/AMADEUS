@@ -47,32 +47,32 @@ EMOTION_PAD_VECTORS: Dict[str, Tuple[float, float, float]] = {
 }
 
 _TEASING_RE = re.compile(
-    r"(?:\b(?:christina|assistente|zombie|assistant|celebcas|pervertida|tsundere)\b|クリスティーナ|助手|ゾンビ|ツンデレ)",
+    r"(?:\b(?:christina|assistente|zombie|assistant|celebcas|pervertida|tsundere)\b|tr[ợơ]\s*l[ýy]|đồ\s*ngốc|ngáo|クリスティーナ|助手|ゾンビ|ツンデレ)",
     re.IGNORECASE,
 )
 _AFFECTION_RE = re.compile(
-    r"(?:\b(?:linda|fofa|bonita|maravilhosa|incr[íi]vel|gosto\s+de\s+voc[eê]|te\s+amo|obrigad[oa]|valeu|cute|pretty|beautiful|love\s+you|thank\s+you|thanks|amazing|proud\s+of\s+you)\b|かわいい|可愛い|綺麗|好き|ありがとう|すごい)",
+    r"(?:\b(?:linda|fofa|bonita|maravilhosa|incr[íi]vel|gosto\s+de\s+voc[eê]|te\s+amo|obrigad[oa]|valeu|cute|pretty|beautiful|love\s+you|thank\s+you|thanks|amazing|proud\s+of\s+you)\b|d[ễe]\s*th[ươ][ơu]ng|đ[áa]ng\s*y[êe]u|xinh|tuy[ệe]t\s*v[ờơ]i|c[ảa]m\s*[ơo]n|th[íi]ch\s*c[ậa]u|t[ựư]\s*h[àa]o|かわいい|可愛い|綺麗|好き|ありがとう|すごい)",
     re.IGNORECASE,
 )
 _SCIENCE_RE = re.compile(
-    r"(?:\b(?:f[íi]sica|neuroci[êe]ncia|teoria|hip[óo]tese|c[óo]digo|python|experimento|kerr|entropia|amadeus|sinapse|physics|neuroscience|theory|hypothesis|code|experiment|entropy)\b|物理|神経科学|理論|仮説|実験|コード)",
+    r"(?:\b(?:f[íi]sica|neuroci[êe]ncia|teoria|hip[óo]tese|c[óo]digo|python|experimento|kerr|entropia|amadeus|sinapse|physics|neuroscience|theory|hypothesis|code|experiment|entropy)\b|v[ậa]t\s*l[ýy]|khoa\s*h[ọo]c|th[ầa]n\s*kinh|gi[ảa]\s*thuy[ếe]t|th[íi]\s*nghi[ệe]m|l[ỗo]\s*đen|du\s*h[àa]nh\s*th[ờơ]i\s*gian|物理|神経科学|理論|仮説|実験|コード)",
     re.IGNORECASE,
 )
 _HOSTILE_RE = re.compile(
-    r"(?:\b(?:cala\s+a\s+boca|in[úu]til|lixo|odeio|burra|shut\s+up|useless|trash|hate\s+you|stupid)\b|黙れ|使えない|嫌い|バカ野郎)",
+    r"(?:\b(?:cala\s+a\s+boca|in[úu]til|lixo|odeio|burra|shut\s+up|useless|trash|hate\s+you|stupid)\b|im\s*đi|c[âa]m\s*m[ồo]m|v[ôo]\s*d[ụu]ng|r[áa]c|gh[ée]t\s*c[ậa]u|ngu|黙れ|使えない|嫌い|バカ野郎)",
     re.IGNORECASE,
 )
 _SAD_USER_RE = re.compile(
-    r"(?:\b(?:triste|cansad[oa]|exaust[oa]|sozinh[oa]|medo|ansios[oa]|mal\s+hoje|sad|tired|exhausted|lonely|anxious|stressed)\b|悲しい|疲れた|寂しい|不安)",
+    r"(?:\b(?:triste|cansad[oa]|exaust[oa]|sozinh[oa]|medo|ansios[oa]|mal\s+hoje|sad|tired|exhausted|lonely|anxious|stressed)\b|bu[ồo]n|m[ệe]t|ki[ệe]t\s*s[ứu]c|c[ôo]\s*đ[ơo]n|lo\s*l[ắa]ng|s[ợơ]|áp\s*l[ựư]c|悲しい|疲れた|寂しい|不安)",
     re.IGNORECASE,
 )
 
 _POS_VALENCE_RE = re.compile(
-    r"(?:entusiasmo|alegri|acolhimento|afeto|gratid[ãa]o|simpatia|curiosidade|carinho|feliz|orgulho|positivo|amig[áa]vel|warm|happy|joy|curious|affection|fond|gratitude|proud|喜|嬉|好意|感謝)",
+    r"(?:entusiasmo|alegri|acolhimento|afeto|gratid[ãa]o|simpatia|curiosidade|carinho|feliz|orgulho|positivo|amig[áa]vel|warm|happy|joy|curious|affection|fond|gratitude|proud|h[àa]o\s*h[ứu]ng|vui|th[âa]n\s*thi[ệe]n|t[òo]\s*m[òo]|quan\s*t[âa]m|t[ựư]\s*h[àa]o|喜|嬉|好意|感謝)",
     re.IGNORECASE,
 )
 _NEG_VALENCE_RE = re.compile(
-    r"(?:triste|melancoli|p[âa]nico|raiva|rancor|medo|ang[úu]stia|tenso|tens[ãa]o|irrit|m[áa]goa|culpa|l[áa]grima|sad|fear|panic|anger|grief|melancholy|tense|annoy|悲|怒|不安|恐怖)",
+    r"(?:triste|melancoli|p[âa]nico|raiva|rancor|medo|ang[úu]stia|tenso|tens[ãa]o|irrit|m[áa]goa|culpa|l[áa]grima|sad|fear|panic|anger|grief|melancholy|tense|annoy|bu[ồo]n|t[ứu]c|c[ăa]ng\s*th[ẳa]ng|kh[óo]\s*ch[ịi]u|n[ướ][ơu]c\s*m[ắa]t|s[ợơ]|悲|怒|不安|恐怖)",
     re.IGNORECASE,
 )
 
@@ -90,6 +90,7 @@ def rapport_stage(rapport: float, lang: str = "pt") -> Tuple[str, str]:
         labels = {
             "en": "High Rapport",
             "ja": "高信頼・同調",
+            "vi": "High Rapport",
             "pt": "Alta Sintonia",
         }
         return "high_rapport", labels.get(lc, labels["pt"])
@@ -97,6 +98,7 @@ def rapport_stage(rapport: float, lang: str = "pt") -> Tuple[str, str]:
         labels = {
             "en": "Established Trust",
             "ja": "信頼形成",
+            "vi": "Established Trust",
             "pt": "Confiança Estabelecida",
         }
         return "established_trust", labels.get(lc, labels["pt"])
@@ -104,12 +106,14 @@ def rapport_stage(rapport: float, lang: str = "pt") -> Tuple[str, str]:
         labels = {
             "en": "Active Engagement",
             "ja": "対話適応",
+            "vi": "Active Engagement",
             "pt": "Engajamento Ativo",
         }
         return "active_engagement", labels.get(lc, labels["pt"])
     labels = {
         "en": "Initial Contact",
         "ja": "初期段階",
+        "vi": "Initial Contact",
         "pt": "Contato Inicial",
     }
     return "initial", labels.get(lc, labels["pt"])
@@ -394,6 +398,13 @@ def format_affect_prompt(state: Optional[Dict[str, Any]], lang: str = "pt") -> s
             else ""
         )
         return f"[感情状態 — PAD + 親密度]: {coords}{cue}"
+    if lc == "vi":
+        cue = (
+            " | Affective Ambivalence ĐANG BẬT: vừa có thiện cảm cao vừa bật cơ chế phòng thủ lý trí."
+            if tsundere
+            else ""
+        )
+        return f"[AFFECTIVE STATE — PAD + RAPPORT]: {coords}{cue}"
     cue = (
         " | Ambivalência Afetiva ATIVA: alta valência positiva combinada com defesa cognitiva."
         if tsundere

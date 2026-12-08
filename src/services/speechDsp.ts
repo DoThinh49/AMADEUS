@@ -92,6 +92,10 @@ export function normalizeForSpeech(rawText: string, lang: string = 'pt-BR'): str
     text = text.replace(/@channel\b/gi, 'at channel');
     text = text.replace(/\bSteins;Gate\b/gi, 'Steins Gate');
     text = text.replace(/\bDr\b\.?\s*Pepper\b/gi, 'Doctor Pepper');
+  } else if (normLang.startsWith('vi')) {
+    text = text.replace(/@channel\b/gi, 'at channel');
+    text = text.replace(/\bSteins;Gate\b/gi, 'Steins Gate');
+    text = text.replace(/\bDr\b\.?\s*Pepper\b/gi, 'Doctor Pepper');
   } else {
     text = text.replace(/\bSERN\b/g, 'Sérn');
     text = text.replace(/\bLHC\b/g, 'éle agá cê');

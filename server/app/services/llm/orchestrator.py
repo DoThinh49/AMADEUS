@@ -44,7 +44,12 @@ from app.services.mcp.tool_runner import (
     run_non_streaming_tool_loop,
     strip_leaked_text_tool_calls,
 )
-from app.services.llm.gemini import GeminiError, build_gemini_generation_config, is_gemini_retryable_400
+from app.services.llm.gemini import (
+    GeminiError,
+    build_gemini_generation_config,
+    format_provider_error,
+    is_gemini_retryable_400,
+)
 from app.services.llm.prompts import (  # noqa: F401 - re-exported for tests/evals compatibility
     LOREBOOK,
     _build_call_telemetry,
@@ -233,13 +238,13 @@ class LLMOrchestrator(StreamOrchestratorMixin):
         lang_code = (req.lang or "pt").strip().lower()[:2]
         markers: List[str] = []
         if screen_count:
-            markers.append("[Screen]" if lang_code == "en" else ("[画面]" if lang_code == "ja" else "[Tela]"))
+            markers.append("[Screen]" if lang_code in ("en", "vi") else ("[画面]" if lang_code == "ja" else "[Tela]"))
         if camera_count:
-            markers.append("[Camera]" if lang_code == "en" else ("[カメラ]" if lang_code == "ja" else "[Câmera]"))
+            markers.append("[Camera]" if lang_code in ("en", "vi") else ("[カメラ]" if lang_code == "ja" else "[Câmera]"))
         if file_img_count:
-            markers.append("[Image]" if lang_code == "en" else ("[画像]" if lang_code == "ja" else "[Imagem]"))
+            markers.append("[Image]" if lang_code == "en" else ("[画像]" if lang_code == "ja" else ("[Ảnh]" if lang_code == "vi" else "[Imagem]")))
         for att in processed_files:
-            prefix = "File" if lang_code == "en" else ("添付" if lang_code == "ja" else "Anexo")
+            prefix = "File" if lang_code in ("en", "vi") else ("添付" if lang_code == "ja" else "Anexo")
             markers.append(f"[{prefix}: {att['name']}]")
 
         return {
@@ -328,7 +333,15 @@ class LLMOrchestrator(StreamOrchestratorMixin):
                 base_msg = (
                     "Look at what I just shared with you."
                     if req_lang_code == "en"
-                    else ("今共有したものを見て。" if req_lang_code == "ja" else "Olhe o que acabei de compartilhar com você.")
+                    else (
+                        "今共有したものを見て。"
+                        if req_lang_code == "ja"
+                        else (
+                            "Xem thứ tôi vừa chia sẻ với cậu này."
+                            if req_lang_code == "vi"
+                            else "Olhe o que acabei de compartilhar com você."
+                        )
+                    )
                 )
             effective_user_prompt = (
                 f"{base_msg}\n\n{visual_parts['prompt_suffix']}"
@@ -864,7 +877,7 @@ class LLMOrchestrator(StreamOrchestratorMixin):
 
         except GeminiError as e:
             logger.error("[Core Error]: %s", e)
-            err_msg = f"[ERRO {e.code or 'REDE'}] {e.message}"
+            err_msg = format_provider_error(e.code, e.message, req_lang)
             recorded = metrics_registry.record_chat({
                 "status": "error", "provider": provider, "model": "", "stream": False, "cold_start": cold_start,
                 "rag_ms": rag_ms, "model_discovery_ms": model_discovery_ms, "llm_fallback_attempts": fallback_attempts,
@@ -874,7 +887,7 @@ class LLMOrchestrator(StreamOrchestratorMixin):
             return ChatResponse(response=err_msg, emotion="serious", recalledMemories=recalled_ids, sessionId=session_id, error=err_msg, metrics=recorded)
         except Exception as e:
             logger.error("[General Error]: %s", e)
-            err_msg = f"[ERRO] {str(e)}"
+            err_msg = format_provider_error(0, str(e), req_lang)
             recorded = metrics_registry.record_chat({
                 "status": "error", "provider": provider, "model": "", "stream": False, "cold_start": cold_start,
                 "rag_ms": rag_ms, "model_discovery_ms": model_discovery_ms, "llm_fallback_attempts": fallback_attempts,

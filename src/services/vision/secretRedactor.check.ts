@@ -6,6 +6,7 @@ const sample = [
   'OPENAI_API_KEY=sk-proj-1234567890abcdefghij',
   'GROQ=gsk_abcdefghijklmnopqrstuvwx',
   'GEMINI=AIzaSyDummyKey123456789012345678',
+  `DISCORD=M${'A'.repeat(25)}.${'B'.repeat(6)}.${'C'.repeat(38)}`,
   'Authorization: Bearer supersecretbearertoken1234567890',
   'DB_PASSWORD=myStrongPassword99!',
   'SAFE_FLAG=false',

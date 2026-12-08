@@ -1,8 +1,9 @@
-﻿import React from 'react';
+import React from 'react';
 import { Phone, PhoneOff } from 'lucide-react';
 import { PersonaProfile } from '../types/amadeus';
 import { KURISU_AVATAR_DEFAULT } from '../services/spriteCatalog';
 import { LabBackground } from './LabBackground';
+import { PersonaAvatar } from './PersonaAvatar';
 import { getUiText } from '../i18n';
 
 interface IncomingCallScreenProps {
@@ -53,10 +54,11 @@ export const IncomingCallScreen: React.FC<IncomingCallScreenProps> = ({
 
           {/* Avatar Ring */}
           <div className="w-32 h-32 md:w-40 md:h-40 rounded-full border-2 border-orange-400 p-1 shadow-[0_0_35px_rgba(249,115,22,0.45)] bg-[#120e0b] flex items-center justify-center overflow-hidden">
-            <img
+            <PersonaAvatar
               src={KURISU_AVATAR_DEFAULT}
               alt={persona.name}
-              className="w-full h-full object-cover object-top scale-150 translate-y-3"
+              imgClassName="w-full h-full object-cover object-top scale-150 translate-y-3"
+              fallbackClassName="w-24 h-24 md:w-28 md:h-28 text-orange-400"
             />
           </div>
         </div>
@@ -67,7 +69,7 @@ export const IncomingCallScreen: React.FC<IncomingCallScreenProps> = ({
             {persona.name}
           </div>
           <div className="text-xs text-orange-400 font-semibold tracking-widest">
-            [UNIDADE NEURAL ATIVA]
+            {t.unitStatusBadge}
           </div>
           <div className="text-[11px] text-zinc-400 max-w-sm px-4 font-sans">
             {t.neuralSubtitle}

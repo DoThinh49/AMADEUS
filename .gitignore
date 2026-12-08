@@ -35,6 +35,7 @@ server/mcp_servers.json
 public/assets/sprites/kurisu/
 assets/raw/
 PC _ Computer - Steins;Gate 0 - Characters - Makise Kurisu (Amadeus)/
+*.zip
 
 # Python cache & Local DB Storage (auto-seeded on startup)
 __pycache__/

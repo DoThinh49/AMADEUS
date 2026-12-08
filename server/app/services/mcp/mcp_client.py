@@ -146,13 +146,18 @@ class StdioMCPTransport:
         proc_env.update(self._env)
         # subprocess.Popen works on Windows SelectorEventLoop (uvicorn --reload) and ProactorEventLoop
         self._stderr_tail.clear()
+        popen_kwargs: Dict[str, Any] = {
+            "stdin": subprocess.PIPE,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "cwd": self._cwd,
+            "env": proc_env,
+        }
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         self._proc = subprocess.Popen(
             [self._command, *self._args],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=self._cwd,
-            env=proc_env,
+            **popen_kwargs,
         )
         self._stderr_thread = threading.Thread(
             target=self._drain_stderr_loop,

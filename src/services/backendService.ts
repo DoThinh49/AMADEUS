@@ -16,6 +16,7 @@ import {
   ChatMessage,
   ChatTurnMetrics,
   CoreMemorySnapshot,
+  DiscordBridgeStatus,
   Emotion,
   McpToolsSnapshot,
   MemoryItem,
@@ -582,6 +583,12 @@ export class BackendService {
 
       const isOfflineSim =
         backendRes.metrics?.provider === 'offline' || selectedModel === OFFLINE_MODEL_ID;
+      const isFatalTurnError = Boolean(
+        backendRes.error &&
+          (!backendRes.response ||
+            backendRes.response === backendRes.error ||
+            backendRes.metrics?.status === 'error')
+      );
       return {
         aborted: backendRes.aborted,
         response: backendRes.response,
@@ -597,8 +604,8 @@ export class BackendService {
           : isOfflineSim
             ? { kind: 'offline' }
             : { kind: 'online', model: backendRes.model || 'ChromaDB + SQLite (Python)' },
-        isError: Boolean(backendRes.error && !backendRes.response),
-        streamError: backendRes.error && backendRes.response ? backendRes.error : undefined,
+        isError: isFatalTurnError,
+        streamError: backendRes.error && !isFatalTurnError ? backendRes.error : undefined,
         learnedMemory: backendRes.learnedMemory,
         sessionId: backendRes.sessionId,
         fallbackModel: backendRes.fallbackModel,
@@ -1098,5 +1105,31 @@ export class BackendService {
       throw new Error(data?.detail || `PDF extraction failed (HTTP ${res.status})`);
     }
     return (await res.json()) as PdfExtractionResult;
+  }
+
+  static async getDiscordStatus(): Promise<DiscordBridgeStatus | null> {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/discord/status`);
+      if (res.ok) return (await res.json()) as DiscordBridgeStatus;
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  static getDiscordEventsUrl(): string {
+    return `${BACKEND_URL}/api/discord/events`;
+  }
+
+  static async postDiscordReply(jobId: string, reply: string, error?: string): Promise<void> {
+    try {
+      await fetch(`${BACKEND_URL}/api/discord/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Amadeus-Request': '1' },
+        body: JSON.stringify({ jobId, reply, error }),
+      });
+    } catch (err) {
+      console.warn('[OpenAmadeus] Failed to post Discord reply:', err);
+    }
   }
 }

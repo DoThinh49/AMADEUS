@@ -188,6 +188,41 @@ class TestSentenceStream(unittest.TestCase):
         self.assertFalse(en_clean.lower().startswith("hmm"))
         self.assertIn("Do not look", en_clean)
 
+    def test_vietnamese_support_prompts_and_offline_simulator(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from app.services.emotion_service import sanitize_repetitive_openers
+        from app.services.llm.orchestrator import _build_system_event_prompt, match_lorebook, LLMOrchestrator
+
+        vi_res, _, _ = offline_simulator("Xin chào", {}, [], lang="vi")
+        self.assertIn("Kurisu", vi_res)
+        self.assertIn("Lab 304", vi_res)
+
+        vi_ev = _build_system_event_prompt("call_greeting", [], None, "", lang="vi", canonical_voice=True)
+        self.assertIn("tiếng Việt", vi_ev)
+        self.assertIn("<!--ja:", vi_ev)
+
+        self.assertTrue(any(m["id"] == "lore_kerr" for m in match_lorebook("Lỗ đen Kerr hoạt động thế nào?")))
+        self.assertEqual(sanitize_repetitive_openers("Đừng hiểu lầm, chỉ là thử nghiệm."), "Chỉ là thử nghiệm.")
+
+        orch = LLMOrchestrator()
+        req = SimpleNamespace(lang="vi", canonicalVoice=True)
+        with patch("app.services.llm.orchestrator.memory_store.get_learned_context", return_value=[]), \
+             patch("app.services.llm.orchestrator.memory_store.search_exemplars", return_value=[]):
+            prompt = orch._build_system_prompt(
+                req,
+                {"systemPrompt": "Base", "languageProfiles": {"vi": "VI_PROFILE"}, "canonicalVoicePrompt": "CANON_JP"},
+                [],
+                "xin chao",
+                [],
+                "",
+                None,
+                "",
+            )
+        self.assertIn("VI_PROFILE", prompt)
+        self.assertIn("CANON_JP", prompt)
+        self.assertIn("tiếng Việt", prompt)
+
     def test_persona_data_clean_and_qwen_default_id(self):
         import json
         root = Path(__file__).resolve().parent.parent.parent

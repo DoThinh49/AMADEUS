@@ -159,7 +159,7 @@ def clean_text_for_tts(text: str, lang: str = "pt") -> str:
         clean_text = re.sub(r"!+", ".", clean_text)
         clean_text = re.sub(r"([.,])\s*\.", r"\1", clean_text)
 
-    if lc in ("pt", "en"):
+    if lc in ("pt", "en", "vi"):
         # 3. Strip non-lexical anime hesitation vocables (U-um, U... um, Uhm, Hmm, Hum, Er)
         # that trigger vocal sighs/moans
         clean_text = re.sub(
@@ -230,6 +230,7 @@ async def generate_edge_tts_stream(
     if not clean_text:
         raise HTTPException(status_code=400, detail="Texto não pode ser vazio para síntese de voz.")
 
+    sent_any = False
     try:
         communicate = edge_tts.Communicate(
             text=clean_text,
@@ -239,11 +240,15 @@ async def generate_edge_tts_stream(
         )
 
         async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
+            if chunk["type"] == "audio" and chunk["data"]:
+                sent_any = True
                 yield chunk["data"]
     except Exception as e:
         print(f"[OpenAmadeus Core] Erro na síntese Edge-TTS: {e}")
-        raise HTTPException(status_code=500, detail=f"Erro na síntese neural: {str(e)}")
+        # Never raise HTTPException after StreamingResponse has already yielded audio bytes.
+        if not sent_any:
+            raise HTTPException(status_code=502, detail=f"Erro na síntese neural: {str(e)}")
+        return
 
 
 async def synthesize_speech(
@@ -284,8 +289,9 @@ async def synthesize_speech(
     permitted = set(allowed_fallbacks if allowed_fallbacks is not None else ["qwen_local", "kokoro", "edge_rvc"])
     fallback_chain: List[str] = []
 
+    raw_lc = (lang or "pt").strip().lower()[:2]
     qwen_lang = resolve_qwen_language(lang, clean_text)
-    eff_lang_code = "ja" if qwen_lang == "Japanese" else ("en" if qwen_lang == "English" else "pt")
+    eff_lang_code = "ja" if qwen_lang == "Japanese" else ("en" if qwen_lang == "English" else ("vi" if raw_lc == "vi" else "pt"))
 
     def _finish(
         content_type: str,
@@ -530,11 +536,36 @@ async def synthesize_speech(
             "cloud",
         )
     if (not voice or voice == "pt-BR-FranciscaNeural") and eff_lang_code != "pt":
-        voice = "ja-JP-NanamiNeural" if eff_lang_code == "ja" else "en-US-JennyNeural"
+        voice = (
+            "ja-JP-NanamiNeural"
+            if eff_lang_code == "ja"
+            else ("vi-VN-HoaiMyNeural" if eff_lang_code == "vi" else "en-US-JennyNeural")
+        )
     print(f"[{_ts()}] [OpenAmadeus Voice] Edge-TTS Synthesis (RVC: {use_rvc}, voice: {voice}) | Text: \"{clean_text}\"")
     try:
         if not use_rvc:
-            return _finish("audio/mpeg", generate_edge_tts_stream(clean_text, voice=voice, rate=rate, pitch=pitch), "edge", "cloud", True)
+            edge_gen = generate_edge_tts_stream(clean_text, voice=voice, rate=rate, pitch=pitch)
+            first_chunk: Optional[bytes] = None
+            async for chunk in edge_gen:
+                if chunk:
+                    first_chunk = chunk
+                    break
+            if not first_chunk:
+                if hasattr(edge_gen, "aclose"):
+                    await edge_gen.aclose()
+                _fail(502, "Edge-TTS returned an empty audio stream.", "edge", "cloud")
+
+            async def _primed_edge_stream():
+                try:
+                    yield first_chunk
+                    async for chunk in edge_gen:
+                        if chunk:
+                            yield chunk
+                finally:
+                    if hasattr(edge_gen, "aclose"):
+                        await edge_gen.aclose()
+
+            return _finish("audio/mpeg", _primed_edge_stream(), "edge", "cloud", True)
 
         edge_chunks = []
         async for chunk in generate_edge_tts_stream(clean_text, voice=voice, rate=rate, pitch=pitch):

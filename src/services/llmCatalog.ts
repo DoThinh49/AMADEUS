@@ -11,9 +11,14 @@ import type {
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 const PREFERRED_GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-1.5-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-flash-lite-latest',
+  'gemini-4-hydrogen',
   'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.5-flash-lite',
   'gemini-flash-latest',
 ];
 
@@ -106,11 +111,12 @@ export const OPENROUTER_DEFAULT_MODELS: ModelOption[] = [
 ];
 
 export const GEMINI_DEFAULT_MODELS: ModelOption[] = [
-  { id: 'gemini-flash-latest', label: 'Gemini Flash (Latest)', provider: 'gemini', isRecommended: true },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', provider: 'gemini', isRecommended: true },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', provider: 'gemini' },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', provider: 'gemini' },
   { id: 'gemini-flash-lite-latest', label: 'Gemini Flash Lite (Latest)', provider: 'gemini' },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', provider: 'gemini' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', provider: 'gemini' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', provider: 'gemini' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', provider: 'gemini' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', provider: 'gemini' },
 ];
 
 /** Default fallback list for PromptBar when no live options are passed. */
@@ -159,6 +165,11 @@ export function formatModelOptionLabel(id: string, provider: AIProvider): string
   }
 
   if (provider === 'gemini') {
+    if (id === 'gemini-4-hydrogen') return 'Gemini 4 Hydrogen';
+    if (id === 'gemini-3.8-flash') return 'Gemini 3.8 Flash';
+    if (id === 'gemini-3.6-flash') return 'Gemini 3.6 Flash';
+    if (id === 'gemini-3.5-flash') return 'Gemini 3.5 Flash';
+    if (id === 'gemini-3.5-flash-lite') return 'Gemini 3.5 Flash-Lite';
     if (id === 'gemini-2.5-flash') return 'Gemini 2.5 Flash';
     if (id === 'gemini-2.5-flash-lite') return 'Gemini 2.5 Flash Lite';
     if (id === 'gemini-2.5-pro') return 'Gemini 2.5 Pro';
@@ -215,16 +226,16 @@ export function inferListeningReaction(
   userMessage: string
 ): { emotion: Emotion; pose: CharacterPose; camera?: CameraFraming } {
   const uLow = (userMessage || '').toLowerCase();
-  if (/\b(?:barata|fujiko|inseto|cockroach)\b|ゴキブリ|ふじこ/i.test(uLow)) {
+  if (/\b(?:barata|fujiko|inseto|cockroach)\b|con\s*gi[áa]n|ゴキブリ|ふじこ/i.test(uLow)) {
     return { emotion: 'holding_back_tears', pose: 'default', camera: 'closeup' };
   }
   if (/\b(?:nullpo|nurupo)\b|ぬるぽ/i.test(uLow) || uLow.includes('?!')) {
     return { emotion: 'surprised', pose: 'default', camera: 'closeup' };
   }
-  if (/\b(?:christina|assistente|zombie|celebcas|pervertida|assistant)\b|クリスティーナ|助手|ゾンビ/i.test(uLow)) {
+  if (/\b(?:christina|assistente|zombie|celebcas|pervertida|assistant)\b|tr[ợơ]\s*l[ýy]|クリスティーナ|助手|ゾンビ/i.test(uLow)) {
     return { emotion: 'annoyed', pose: 'crossed_arms', camera: 'medium' };
   }
-  if (/\b(?:linda|fofa|bonita|maravilhosa|perfeita|cute|pretty|beautiful)\b|かわいい|可愛い|綺麗/i.test(uLow)) {
+  if (/\b(?:linda|fofa|bonita|maravilhosa|perfeita|cute|pretty|beautiful)\b|d[ễe]\s*th[ươ][ơu]ng|xinh|đ[áa]ng\s*y[êe]u|かわいい|可愛い|綺麗/i.test(uLow)) {
     return { emotion: 'blushing', pose: 'crossed_arms', camera: 'closeup' };
   }
   const letters = userMessage.replace(/[^A-Za-zÀ-ÿ]/g, '');
@@ -233,7 +244,7 @@ export function inferListeningReaction(
     return { emotion: 'surprised', pose: 'default', camera: 'closeup' };
   }
   if (
-    /\b(?:teoria|f[íi]sica|c[óo]digo|python|bug|arquitetura|hip[óo]tese|como|por que|explica|why|how|explain|theory|physics)\b|なぜ|どうして|説明|理論|\?/i.test(
+    /\b(?:teoria|f[íi]sica|c[óo]digo|python|bug|arquitetura|hip[óo]tese|como|por que|explica|why|how|explain|theory|physics)\b|v[ậa]t\s*l[ýy]|gi[ảa]\s*thuy[ếe]t|t[ạa]i\s*sao|gi[ảa]i\s*th[íi]ch|なぜ|どうして|説明|理論|\?/i.test(
       uLow
     )
   ) {
@@ -243,11 +254,16 @@ export function inferListeningReaction(
 }
 
 function scoreGeminiModel(name: string): number {
-  const match = name.match(/gemini-(\d+(?:\.\d+)?)/);
+  const low = name.toLowerCase();
+  if (low.startsWith('gemma')) {
+    const gemmaM = low.match(/gemma-(\d+(?:\.\d+)?)/);
+    return (gemmaM ? parseFloat(gemmaM[1]) : 0) * 10 - 500;
+  }
+  const match = low.match(/gemini-(\d+(?:\.\d+)?)/);
   const version = match ? parseFloat(match[1]) : 0;
   let score = version * 100;
-  if (name.includes('lite')) score -= 30;
-  if (name.includes('preview') || name.includes('exp')) score -= 10;
+  if (low.includes('lite')) score -= 30;
+  if (low.includes('preview') || low.includes('exp')) score -= 10;
   return score;
 }
 
@@ -346,14 +362,17 @@ async function fetchCandidateGeminiModels(apiKey: string): Promise<string[]> {
   const data = await res.json();
   const rawList: any[] = Array.isArray(data?.models) ? data.models : [];
   const usable = rawList
-    .filter(
-      (m) =>
-        Array.isArray(m.supportedGenerationMethods) &&
-        m.supportedGenerationMethods.includes('generateContent') &&
-        typeof m.name === 'string' &&
-        m.name.replace('models/', '').startsWith('gemini') &&
-        !/tts|image|audio|live|embedding/i.test(m.name)
-    )
+    .filter((m) => {
+      if (!Array.isArray(m.supportedGenerationMethods) || !m.supportedGenerationMethods.includes('generateContent')) {
+        return false;
+      }
+      if (typeof m.name !== 'string') return false;
+      const slug = m.name.replace('models/', '');
+      return (
+        (slug.startsWith('gemini') || slug.startsWith('gemma')) &&
+        !/tts|image|audio|live|embedding|transcribe|robotics|computer-use|nano-banana/i.test(m.name)
+      );
+    })
     .map((m) => m.name.replace('models/', ''));
 
   const candidates: string[] = [];

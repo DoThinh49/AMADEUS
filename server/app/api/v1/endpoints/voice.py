@@ -232,5 +232,12 @@ async def get_voice_models():
     return {
         "rvc_models": RVCManager.list_available_models(),
         "kokoro_voices": ["pf_dora"],
-        "edge_voices": ["pt-BR-FranciscaNeural", "pt-BR-ThalitaNeural", "ja-JP-NanamiNeural"]
+        "edge_voices": [
+            "ja-JP-NanamiNeural",
+            "vi-VN-HoaiMyNeural",
+            "vi-VN-NamMinhNeural",
+            "pt-BR-FranciscaNeural",
+            "pt-BR-ThalitaNeural",
+            "en-US-JennyNeural",
+        ]
     }

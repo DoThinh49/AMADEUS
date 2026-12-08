@@ -22,6 +22,7 @@ export class SpeechAudioEngine {
 
   readonly activeSources: Set<AudioBufferSourceNode> = new Set();
   isSpeakingAudio = false;
+  private desiredSinkId = '';
 
   private lipSyncListeners: Set<LipSyncCallback> = new Set();
   private lipSyncAnimFrame: number | null = null;
@@ -61,6 +62,9 @@ export class SpeechAudioEngine {
       this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.analyser);
       this.analyser.connect(this.audioCtx.destination);
+      if (this.desiredSinkId) {
+        void this.applySinkId(this.audioCtx, this.desiredSinkId);
+      }
     }
     if (this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
@@ -72,6 +76,24 @@ export class SpeechAudioEngine {
       compressor: this.compressor!,
       masterGain: this.masterGain!,
     };
+  }
+
+  private async applySinkId(ctx: AudioContext, deviceId: string): Promise<boolean> {
+    const sinkCtx = ctx as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> };
+    if (typeof sinkCtx.setSinkId !== 'function') return false;
+    try {
+      await sinkCtx.setSinkId(deviceId || '');
+      return true;
+    } catch (err) {
+      console.warn('[SpeechAudioEngine] Failed to set audio output device:', err);
+      return false;
+    }
+  }
+
+  async setOutputDevice(deviceId: string): Promise<boolean> {
+    this.desiredSinkId = (deviceId || '').trim();
+    if (!this.audioCtx) return true;
+    return this.applySinkId(this.audioCtx, this.desiredSinkId);
   }
 
   getAnalyser(): AnalyserNode | null {

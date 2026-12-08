@@ -34,7 +34,6 @@ interface SystemTabProps {
   handleResetAffectPad: () => void;
   affectResetNotice: string | null;
   tempApiKey: string;
-  tempSttKey: string;
   effectiveServerProvider: 'offline' | 'groq' | 'openrouter' | 'gemini';
   setActiveSection: (sec: SettingsSectionId) => void;
 }
@@ -58,14 +57,12 @@ export const SystemTab: React.FC<SystemTabProps> = ({
   handleResetAffectPad,
   affectResetNotice,
   tempApiKey,
-  tempSttKey,
   effectiveServerProvider,
   setActiveSection,
 }) => {
   const isOnlineBackend = diagHealth?.status === 'online';
   const qwenReady =
     diagVoice?.qwen_remote.status === 'ready' || diagVoice?.qwen_local.status === 'ready';
-  const hasGroqStt = tempSttKey.trim().startsWith('gsk_') || tempApiKey.trim().startsWith('gsk_');
   const stackRows: {
     id: string;
     title: string;
@@ -113,10 +110,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
     {
       id: 'input-sync',
       title: t.systemSec.inputSyncTitle,
-      spec: 'Silero VAD v5 (ONNX Web) • whisper-large-v3-turbo • F1/F2 Formants • 174 VN Sprites',
+      spec: 'Web Audio DSP • F1/F2 Formants • 174 VN Sprites',
       desc: t.systemSec.inputSyncDesc,
-      dotClass: hasGroqStt ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-amber-400',
-      targetTab: 'whisper',
+      dotClass: isOnlineBackend ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-amber-400',
+      targetTab: 'display',
       links: [],
     },
     {

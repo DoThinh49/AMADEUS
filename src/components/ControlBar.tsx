@@ -1,4 +1,4 @@
-﻿import React, { useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
@@ -22,8 +22,8 @@ import { getUiText } from '../i18n';
 
 interface ControlBarProps {
   onSendMessage: (message: string) => void;
-  isListening: boolean;
-  onToggleMic: () => void;
+  isListening?: boolean;
+  onToggleMic?: () => void;
   micMode?: MicMode;
   onToggleMicMode?: () => void;
   interimTranscript?: string;
@@ -55,7 +55,7 @@ interface ControlBarProps {
 
 export const ControlBar: React.FC<ControlBarProps> = ({
   onSendMessage,
-  isListening,
+  isListening = false,
   onToggleMic,
   micMode = 'ptt',
   onToggleMicMode,
@@ -115,52 +115,54 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       <div className="w-full flex flex-col md:flex-row items-center gap-2.5">
       {/* Left Astrolabe Ring Controls */}
       <div className="flex items-center gap-2 shrink-0">
-        {/* Astrolabe Mic Toggle */}
-        <button
-          type="button"
-          onClick={onToggleMic}
-          disabled={disabled && !isListening}
-          aria-label={
-            isListening
-              ? t.micPttTitle
-              : micMode === 'hands_free'
-                ? t.micVadTitle
-                : t.micPttTitle
-          }
-          title={
-            isListening
-              ? t.micPttTitle
-              : micMode === 'hands_free'
-                ? t.micVadTitle
-                : t.micPttTitle
-          }
-          className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all border ${
-            isListening
-              ? 'bg-sky-500/20 border-sky-400 text-sky-300 shadow-[0_0_14px_rgba(56,189,248,0.5)] animate-pulse'
-              : 'bg-[#120e0b] border-orange-500/50 text-orange-400 hover:border-orange-400 hover:scale-105'
-          }`}
-        >
-          <span className="absolute inset-1 rounded-full border border-dashed border-amber-500/40 pointer-events-none" />
-          {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-        </button>
+        {onToggleMic && (
+          <>
+            {/* Astrolabe Mic Toggle */}
+            <button
+              type="button"
+              onClick={onToggleMic}
+              disabled={disabled && !isListening}
+              aria-label={
+                isListening
+                  ? t.micPttTitle
+                  : micMode === 'hands_free'
+                    ? t.micVadTitle
+                    : t.micPttTitle
+              }
+              title={
+                isListening
+                  ? t.micPttTitle
+                  : micMode === 'hands_free'
+                    ? t.micVadTitle
+                    : t.micPttTitle
+              }
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all border ${
+                isListening
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-300 shadow-[0_0_14px_rgba(56,189,248,0.5)] animate-pulse'
+                  : 'bg-[#120e0b] border-orange-500/50 text-orange-400 hover:border-orange-400 hover:scale-105'
+              }`}
+            >
+              <span className="absolute inset-1 rounded-full border border-dashed border-amber-500/40 pointer-events-none" />
+              {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
 
-        {/* PTT vs Hands-Free VAD Toggle */}
-        {onToggleMicMode && (
-          <button
-            type="button"
-            onClick={onToggleMicMode}
-            title={
-              t.modeToggleTitle
-            }
-            className={`h-9 px-2.5 rounded-full text-[10px] font-bold flex items-center gap-1 transition-all border ${
-              micMode === 'hands_free'
-                ? 'bg-[#0c202e] border-sky-400/60 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.3)]'
-                : 'bg-[#120e0b] border-amber-900/60 text-zinc-400 hover:text-amber-200 hover:border-orange-500/50'
-            }`}
-          >
-            <Headphones className="w-3.5 h-3.5" />
-            <span>{micMode === 'hands_free' ? 'VAD' : 'PTT'}</span>
-          </button>
+            {/* PTT vs Hands-Free VAD Toggle */}
+            {onToggleMicMode && (
+              <button
+                type="button"
+                onClick={onToggleMicMode}
+                title={t.modeToggleTitle}
+                className={`h-9 px-2.5 rounded-full text-[10px] font-bold flex items-center gap-1 transition-all border ${
+                  micMode === 'hands_free'
+                    ? 'bg-[#0c202e] border-sky-400/60 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.3)]'
+                    : 'bg-[#120e0b] border-amber-900/60 text-zinc-400 hover:text-amber-200 hover:border-orange-500/50'
+                }`}
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>{micMode === 'hands_free' ? 'VAD' : 'PTT'}</span>
+              </button>
+            )}
+          </>
         )}
 
         {/* Screen & Camera Toggles in Call Mode */}

@@ -42,25 +42,28 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   pitch: 1.15,
   volume: 1.0,
   autoSpeak: true,
-  lang: 'pt-BR',
-  engine: 'qwen3',
+  lang: 'vi-VN',
+  uiLang: 'vi',
+  canonicalJpVoice: true,
+  engine: 'edge_rvc',
   qwenMode: 'remote',
   qwenRemoteUrl: '',
   stream: false,
   useNeural: true,
-  neuralVoice: 'pt-BR-FranciscaNeural',
-  useRvc: true,
+  neuralVoice: 'ja-JP-NanamiNeural',
+  useRvc: false,
   rvcModel: 'KurisuRVCv147',
   micMode: 'ptt',
   sttKeyMode: 'unified',
   separateGroqSttKey: '',
-  allowSttWebSpeechFallback: true,
+  allowSttWebSpeechFallback: false,
   vadSensitivity: 1.0,
   allowTtsFallback: true,
   allowedTtsFallbacks: DEFAULT_TTS_FALLBACKS,
   prosodyFromAffect: false,
-  smartTurnEnabled: true,
+  smartTurnEnabled: false,
   microFillersEnabled: false,
+  outputDeviceId: '',
 };
 
 function safeGet(key: string): string | null {
@@ -155,7 +158,7 @@ export function usePersistedSettings({
   const [uiLang, setUiLang] = useState<AppLanguage>(() => {
     const stored = safeGet('amadeus_ui_lang');
     if (stored) return normalizeAppLang(stored);
-    return normalizeAppLang(voiceSettings.uiLang || voiceSettings.lang || 'pt');
+    return normalizeAppLang(voiceSettings.uiLang || voiceSettings.lang || 'vi');
   });
 
   const convLang = normalizeAppLang(voiceSettings.lang);
@@ -288,6 +291,10 @@ export function usePersistedSettings({
     safeSet('amadeus_voice_settings', JSON.stringify(settings));
   }, []);
 
+  useEffect(() => {
+    void SpeechService.setOutputDevice(voiceSettings.outputDeviceId || '');
+  }, [voiceSettings.outputDeviceId]);
+
   const handleToggleScanlines = useCallback((forced?: boolean) => {
     setScanlines((prev) => {
       const next = typeof forced === 'boolean' ? forced : !prev;
@@ -360,7 +367,17 @@ export function usePersistedSettings({
         useNeural: voiceSettings.useNeural !== false,
         neuralVoice: canonicalJp
           ? (voiceSettings.neuralVoice?.startsWith('ja-JP') ? voiceSettings.neuralVoice : 'ja-JP-NanamiNeural')
-          : (voiceSettings.neuralVoice || 'pt-BR-FranciscaNeural'),
+          : (
+              voiceSettings.neuralVoice && !voiceSettings.neuralVoice.startsWith('ja-JP')
+                ? voiceSettings.neuralVoice
+                : convLang === 'vi'
+                  ? 'vi-VN-HoaiMyNeural'
+                  : convLang === 'en'
+                    ? 'en-US-JennyNeural'
+                    : convLang === 'ja'
+                      ? 'ja-JP-NanamiNeural'
+                      : 'pt-BR-FranciscaNeural'
+            ),
         useRvc: Boolean(voiceSettings.useRvc),
         rvcModel: voiceSettings.rvcModel || 'KurisuRVCv147',
         rvcPitch: voiceSettings.rvcPitch ?? 0,
@@ -381,7 +398,13 @@ export function usePersistedSettings({
 
   const getConvSpeakFallback = useCallback((): Partial<SpeakOptions> => {
     const defaultNeural =
-      convLang === 'en' ? 'en-US-JennyNeural' : convLang === 'ja' ? 'ja-JP-NanamiNeural' : 'pt-BR-FranciscaNeural';
+      convLang === 'vi'
+        ? 'vi-VN-HoaiMyNeural'
+        : convLang === 'en'
+          ? 'en-US-JennyNeural'
+          : convLang === 'ja'
+            ? 'ja-JP-NanamiNeural'
+            : 'pt-BR-FranciscaNeural';
     return {
       lang: getBcp47Lang(convLang),
       neuralVoice: voiceSettings.neuralVoice?.startsWith('ja-JP')

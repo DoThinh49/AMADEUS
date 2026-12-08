@@ -45,11 +45,15 @@ API_BASE_GEMINI = "https://generativelanguage.googleapis.com/v1beta"
 MAX_HISTORY_MESSAGES = 20
 
 PREFERRED_GEMINI_MODELS: List[str] = [
-    "gemini-flash-latest",
-    "gemini-flash-lite-latest",
+    "gemini-3.6-flash",
     "gemini-3.5-flash",
+    "gemini-3-flash-preview",
+    "gemini-flash-lite-latest",
+    "gemini-4-hydrogen",
     "gemini-3.8-flash",
-    "gemini-2.5-flash",
+    "gemini-3.7-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
 ]
 
 OPENROUTER_FREE_MODELS: List[str] = [
@@ -78,10 +82,11 @@ GROQ_VISION_FALLBACK_MODELS: List[str] = [
 
 # Cognitive Core & Sleep-Time Compute (v0.4.0)
 PREFERRED_BG_GEMINI_MODELS: List[str] = [
-    "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-4-hydrogen",
     "gemini-flash-latest",
-    "gemini-3.5-flash",
 ]
 
 GROQ_BG_MODELS: List[str] = [
@@ -147,3 +152,17 @@ def get_vision_allowed_hosts() -> List[str]:
     if not raw:
         return []
     return [h.strip().lower() for h in raw.split(",") if h.strip()]
+
+
+# Discord Live Chat Bridge (VN CALL Virtual Camera)
+def get_discord_bot_token() -> str:
+    return (os.environ.get("DISCORD_BOT_TOKEN") or "").strip()
+
+
+def get_discord_channel_id() -> str:
+    return (os.environ.get("DISCORD_CHANNEL_ID") or "").strip()
+
+
+def is_discord_reply_in_chat_enabled() -> bool:
+    raw = (os.environ.get("DISCORD_REPLY_IN_CHAT") or "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")

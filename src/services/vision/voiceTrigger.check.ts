@@ -30,6 +30,14 @@ assert.deepEqual(detectVisualVoiceTrigger('カメラ見て、これどう思う�
   wantScreen: false,
   wantCamera: true,
 });
+assert.deepEqual(detectVisualVoiceTrigger('Kurisu, xem màn hình kiểm tra code này giúp tôi'), {
+  wantScreen: true,
+  wantCamera: false,
+});
+assert.deepEqual(detectVisualVoiceTrigger('Cậu nhìn tôi qua camera xem sao?'), {
+  wantScreen: false,
+  wantCamera: true,
+});
 assert.deepEqual(detectVisualVoiceTrigger('Me explica a teoria dos buracos negros de Kerr'), {
   wantScreen: false,
   wantCamera: false,

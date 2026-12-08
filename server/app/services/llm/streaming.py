@@ -9,7 +9,12 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 import httpx
 
 from app.core.config import API_BASE_GEMINI
-from app.services.llm.gemini import GeminiError, clear_model_cooldown, mark_model_cooldown
+from app.services.llm.gemini import (
+    GeminiError,
+    clear_model_cooldown,
+    extract_gemini_error_message,
+    mark_model_cooldown,
+)
 
 Event = Tuple[str, Any]
 
@@ -174,7 +179,8 @@ async def stream_candidates(
             async with client.stream("POST", url_for(model), headers=headers, json=body_for(model)) as res:
                 if res.status_code != 200:
                     err_body = (await res.aread()).decode("utf-8", "ignore")
-                    err = GeminiError(res.status_code, f"[{label} • {model}] {err_body}")
+                    clean_err = extract_gemini_error_message(err_body, fallback=f"HTTP {res.status_code}")
+                    err = GeminiError(res.status_code, f"[{label} • {model}] {clean_err}")
                     is_retryable = res.status_code in retry_codes or (
                         retry_check is not None and retry_check(res.status_code, err_body)
                     )

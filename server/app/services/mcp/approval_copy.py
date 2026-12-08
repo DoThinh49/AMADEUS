@@ -27,7 +27,9 @@ def _describe_open_media_target(args: Dict[str, Any], lang: str = "pt") -> Tuple
     url = str(args.get("url") or "").strip()
     raw_src = str(args.get("source") or "").strip().lower()
     src_key = raw_src if raw_src in _SOURCE_LABELS else detect_media_source(url)
-    platform = _SOURCE_LABELS.get(src_key) or ("navegador" if lang == "pt" else ("ブラウザ" if lang == "ja" else "browser"))
+    platform = _SOURCE_LABELS.get(src_key) or (
+        "navegador" if lang == "pt" else ("ブラウザ" if lang == "ja" else ("trình duyệt" if lang == "vi" else "browser"))
+    )
     return title, platform
 
 
@@ -42,6 +44,8 @@ def _describe_approval_action(record: Dict[str, Any], lang: str = "pt") -> str:
             return f'the note "{clean_fn}"'
         if lc == "ja":
             return f'ノート「{clean_fn}」'
+        if lc == "vi":
+            return f'ghi chú "{clean_fn}"'
         return f'a nota "{clean_fn}"'
     if mcp_name == "open_media_url":
         title, platform = _describe_open_media_target(args, lc)
@@ -50,16 +54,20 @@ def _describe_approval_action(record: Dict[str, Any], lang: str = "pt") -> str:
                 return f'"{title}" on {platform}'
             if lc == "ja":
                 return f'{platform}の「{title}」'
+            if lc == "vi":
+                return f'"{title}" trên {platform}'
             return f'"{title}" no {platform}'
         if lc == "en":
             return f"the {platform} link"
         if lc == "ja":
             return f"{platform}のリンク"
+        if lc == "vi":
+            return f"link {platform}"
         return f"o link do {platform}"
     human = mcp_name.replace("_", " ").strip()
     if human:
         return human
-    return {"en": "this action", "ja": "この操作"}.get(lc, "esta ação")
+    return {"en": "this action", "ja": "この操作", "vi": "thao tác này"}.get(lc, "esta ação")
 
 
 def build_approval_prompt_reply(
@@ -82,6 +90,8 @@ def build_approval_prompt_reply(
                 text = f'I have the note "{clean_fn}" ready to save — please confirm below before I write it.'
             elif lc == "ja":
                 text = ja_text
+            elif lc == "vi":
+                text = f'Tôi đã chuẩn bị xong ghi chú "{clean_fn}", hãy xác nhận bên dưới trước khi tôi lưu lại nhé.'
             else:
                 text = f'Preparei a nota "{clean_fn}" para gravação, mas preciso da sua confirmação aqui embaixo antes de salvar.'
         elif mcp_name == "open_media_url":
@@ -94,6 +104,9 @@ def build_approval_prompt_reply(
                 text = f"I found {target} — confirm below if you want me to open it in your browser."
             elif lc == "ja":
                 text = ja_text
+            elif lc == "vi":
+                target = f'"{title}" trên {platform}' if title else f"link {platform} này"
+                text = f"Tôi tìm thấy {target} rồi — xác nhận bên dưới nếu cậu muốn tôi mở trong trình duyệt."
             else:
                 target = f'"{title}" no {platform}' if title else f"esse link no {platform}"
                 text = f"Encontrei {target} — confirme aqui embaixo se quiser que eu abra no navegador."
@@ -105,6 +118,8 @@ def build_approval_prompt_reply(
                 text = f"I need your confirmation below before I run {desc}."
             elif lc == "ja":
                 text = ja_text
+            elif lc == "vi":
+                text = f"Tôi cần cậu xác nhận bên dưới trước khi chạy {desc}."
             else:
                 text = f"Preciso da sua confirmação aqui embaixo antes de executar {desc}."
     else:
@@ -115,6 +130,8 @@ def build_approval_prompt_reply(
             text = f"I prepared these actions ({descs}), and I need your confirmation below before running them."
         elif lc == "ja":
             text = ja_text
+        elif lc == "vi":
+            text = f"Tôi đã chuẩn bị các thao tác ({descs}) — hãy xác nhận bên dưới trước khi thực thi."
         else:
             text = f"Separei essas ações ({descs}) e preciso da sua confirmação aqui embaixo antes de executar."
 
@@ -156,6 +173,13 @@ def build_approval_resolution_reply(
                 msg = "Understood — I cancelled the operation and didn't change anything."
         elif lc == "ja":
             msg = ja_msg
+        elif lc == "vi":
+            if is_note:
+                msg = f'Được rồi — tôi đã hủy lưu ghi chú "{clean_fn}". Không có gì bị thay đổi.'
+            elif is_media:
+                msg = "Được rồi — tôi để nguyên link đó không mở."
+            else:
+                msg = "Được rồi — tôi đã hủy thao tác và không thay đổi gì."
         else:
             if is_note:
                 msg = f'Certo, cancelei a gravação da nota "{clean_fn}" — nada foi alterado.'
@@ -183,6 +207,14 @@ def build_approval_resolution_reply(
                 msg = f"Done — {desc_en} completed successfully."
         elif lc == "ja":
             msg = ja_msg
+        elif lc == "vi":
+            desc_vi = _describe_approval_action(record, "vi")
+            if is_note:
+                msg = f'Xong rồi — tôi đã lưu ghi chú "{clean_fn}" giúp cậu.'
+            elif is_media:
+                msg = f'Xong rồi — tôi đã mở "{media_title}" trong trình duyệt.' if media_title else "Xong rồi — tôi đã mở link trong trình duyệt."
+            else:
+                msg = f"Xong rồi — {desc_vi} đã hoàn tất."
         else:
             desc_pt = _describe_approval_action(record, "pt")
             if is_note:
@@ -210,6 +242,14 @@ def build_approval_resolution_reply(
             msg = f"I tried to run {desc_en}, but an error occurred."
     elif lc == "ja":
         msg = ja_msg
+    elif lc == "vi":
+        desc_vi = _describe_approval_action(record, "vi")
+        if is_note:
+            msg = f'Tôi đã thử lưu "{clean_fn}" nhưng gặp lỗi khi thực thi.'
+        elif is_media:
+            msg = f'Tôi đã thử mở "{media_title}" nhưng không bật được link.' if media_title else "Không mở được link trong trình duyệt."
+        else:
+            msg = f"Tôi đã thử chạy {desc_vi} nhưng xảy ra lỗi."
     else:
         desc_pt = _describe_approval_action(record, "pt")
         if is_note:

@@ -110,6 +110,54 @@ export class SpeechService {
     return getAvailableVoices();
   }
 
+  static isOutputDeviceSelectionSupported(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof AudioContext !== 'undefined' &&
+      'setSinkId' in AudioContext.prototype
+    );
+  }
+
+  static setOutputDevice(deviceId: string): Promise<boolean> {
+    return audioEngine.setOutputDevice(deviceId);
+  }
+
+  static async listAudioOutputDevices(
+    requestPermission = false
+  ): Promise<{ deviceId: string; label: string }[]> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      return [];
+    }
+    try {
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      let outputs = devices.filter((d) => d.kind === 'audiooutput');
+      if (requestPermission && outputs.length > 0 && !outputs.some((d) => d.label) && navigator.mediaDevices.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach((track) => track.stop());
+          devices = await navigator.mediaDevices.enumerateDevices();
+          outputs = devices.filter((d) => d.kind === 'audiooutput');
+        } catch {
+          // Permission declined; fall back to whatever enumerateDevices exposed
+        }
+      }
+      const seen = new Set<string>();
+      return outputs
+        .filter((d) => {
+          if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') return false;
+          if (seen.has(d.deviceId)) return false;
+          seen.add(d.deviceId);
+          return true;
+        })
+        .map((d, idx) => ({
+          deviceId: d.deviceId,
+          label: d.label || `Audio Output #${idx + 1}`,
+        }));
+    } catch {
+      return [];
+    }
+  }
+
   static getAnalyser(): AnalyserNode | null {
     return audioEngine.getAnalyser();
   }

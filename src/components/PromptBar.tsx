@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Mic,
   MicOff,
@@ -17,7 +17,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 
-import { MODEL_OPTIONS, ModelOption } from '../services/llmCatalog';
+import { MODEL_OPTIONS, ModelOption, OFFLINE_MODEL_ID } from '../services/llmCatalog';
 import { MicMode } from '../types/amadeus';
 import type { CapturedFrame, TextAttachmentItem } from '../services/vision/types';
 import { AttachmentTray, type PreviewableAttachment } from './vision/AttachmentTray';
@@ -25,8 +25,8 @@ import { getUiText } from '../i18n';
 
 interface PromptBarProps {
   onSendMessage: (text: string) => void;
-  isListening: boolean;
-  onToggleMic: () => void;
+  isListening?: boolean;
+  onToggleMic?: () => void;
   micMode?: MicMode;
   onToggleMicMode?: () => void;
   interimTranscript?: string;
@@ -59,7 +59,7 @@ interface PromptBarProps {
 
 export const PromptBar: React.FC<PromptBarProps> = ({
   onSendMessage,
-  isListening,
+  isListening = false,
   onToggleMic,
   micMode = 'ptt',
   onToggleMicMode,
@@ -198,7 +198,11 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 >
                   {(modelOptions && modelOptions.length > 0 ? modelOptions : MODEL_OPTIONS).map((opt) => (
                     <option key={opt.id} value={opt.id}>
-                      {'isDecommissioned' in opt && opt.isDecommissioned ? `${t.modelDecommissionedBadge} ${opt.label}` : opt.label}
+                      {opt.id === OFFLINE_MODEL_ID
+                        ? t.providerOffline
+                        : 'isDecommissioned' in opt && opt.isDecommissioned
+                          ? `${t.modelDecommissionedBadge} ${opt.label}`
+                          : opt.label}
                     </option>
                   ))}
                 </select>
@@ -289,51 +293,53 @@ export const PromptBar: React.FC<PromptBarProps> = ({
                 </button>
               )}
 
-              {/* Mic Toggle */}
-              <button
-                type="button"
-                onClick={onToggleMic}
-                disabled={disabled && !isListening}
-                aria-label={
-                  isListening
-                    ? t.micPttTitle
-                    : micMode === 'hands_free'
-                      ? t.micVadTitle
-                      : t.micPttTitle
-                }
-                title={
-                  isListening
-                    ? t.micPttTitle
-                    : micMode === 'hands_free'
-                      ? t.micVadTitle
-                      : t.micPttTitle
-                }
-                className={`p-1.5 rounded-full border transition-all ${
-                  isListening
-                    ? 'border-sky-400 bg-sky-500/20 text-sky-300 animate-pulse shadow-[0_0_10px_rgba(56,189,248,0.4)]'
-                    : 'border-amber-900/60 bg-[#120e0b] text-zinc-400 hover:text-orange-400 hover:border-orange-500/50'
-                }`}
-              >
-                {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-              </button>
+              {onToggleMic && (
+                <>
+                  {/* Mic Toggle */}
+                  <button
+                    type="button"
+                    onClick={onToggleMic}
+                    disabled={disabled && !isListening}
+                    aria-label={
+                      isListening
+                        ? t.micPttTitle
+                        : micMode === 'hands_free'
+                          ? t.micVadTitle
+                          : t.micPttTitle
+                    }
+                    title={
+                      isListening
+                        ? t.micPttTitle
+                        : micMode === 'hands_free'
+                          ? t.micVadTitle
+                          : t.micPttTitle
+                    }
+                    className={`p-1.5 rounded-full border transition-all ${
+                      isListening
+                        ? 'border-sky-400 bg-sky-500/20 text-sky-300 animate-pulse shadow-[0_0_10px_rgba(56,189,248,0.4)]'
+                        : 'border-amber-900/60 bg-[#120e0b] text-zinc-400 hover:text-orange-400 hover:border-orange-500/50'
+                    }`}
+                  >
+                    {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                  </button>
 
-              {/* PTT vs Hands-Free VAD Toggle */}
-              {onToggleMicMode && (
-                <button
-                  type="button"
-                  onClick={onToggleMicMode}
-                  title={
-                    t.modeToggleTitle
-                  }
-                  className={`px-2 py-1 rounded-full border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                    micMode === 'hands_free'
-                      ? 'border-sky-400/60 bg-[#0c202e] text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.3)]'
-                      : 'border-amber-900/60 bg-[#120e0b] text-zinc-400 hover:text-amber-200'
-                  }`}
-                >
-                  <Headphones className="w-3.5 h-3.5" />
-                  <span>{micMode === 'hands_free' ? 'VAD' : 'PTT'}</span>
-                </button>
+                  {/* PTT vs Hands-Free VAD Toggle */}
+                  {onToggleMicMode && (
+                    <button
+                      type="button"
+                      onClick={onToggleMicMode}
+                      title={t.modeToggleTitle}
+                      className={`px-2 py-1 rounded-full border text-[10px] font-bold flex items-center gap-1 transition-all ${
+                        micMode === 'hands_free'
+                          ? 'border-sky-400/60 bg-[#0c202e] text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.3)]'
+                          : 'border-amber-900/60 bg-[#120e0b] text-zinc-400 hover:text-amber-200'
+                      }`}
+                    >
+                      <Headphones className="w-3.5 h-3.5" />
+                      <span>{micMode === 'hands_free' ? 'VAD' : 'PTT'}</span>
+                    </button>
+                  )}
+                </>
               )}
 
               {/* Quick Stream vs Complete WAV Toggle */}

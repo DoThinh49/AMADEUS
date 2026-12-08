@@ -1,5 +1,6 @@
 import os
 import sys
+import importlib.util
 import subprocess
 import asyncio
 from typing import Optional, Tuple, AsyncGenerator
@@ -37,6 +38,7 @@ WORKER_URL = f"http://127.0.0.1:{WORKER_PORT}"
 
 _worker_process: Optional[subprocess.Popen] = None
 _spawn_lock: Optional[asyncio.Lock] = None
+_unavailable_pythons: set[str] = set()
 
 
 def _get_spawn_lock() -> asyncio.Lock:
@@ -63,7 +65,14 @@ def kill_process_on_port(port: Optional[int] = None):
     if sys.platform != "win32":
         return
     try:
-        res = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=5)
+        creationflags = subprocess.CREATE_NO_WINDOW
+        res = subprocess.run(
+            ["netstat", "-ano"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=creationflags,
+        )
         if res.returncode != 0:
             return
         port_suffix = f":{target_port}"
@@ -74,7 +83,12 @@ def kill_process_on_port(port: Optional[int] = None):
                 pid = parts[4]
                 if pid.isdigit() and pid != "0" and pid not in killed_pids:
                     killed_pids.add(pid)
-                    subprocess.run(["taskkill", "/F", "/PID", pid], capture_output=True, timeout=5)
+                    subprocess.run(
+                        ["taskkill", "/F", "/PID", pid],
+                        capture_output=True,
+                        timeout=5,
+                        creationflags=creationflags,
+                    )
                     print(f"[Qwen3 Manager] Terminated stale process on port {target_port} (PID {pid}).")
     except Exception:
         pass
@@ -255,13 +269,14 @@ class QwenTTSManager:
             print(f"[Qwen3 Manager] Spawning Qwen3 background worker via {py_exe} on port {WORKER_PORT}...")
             creationflags = 0
             if sys.platform == "win32":
-                creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+                # CREATE_NO_WINDOW prevents Windows from flashing console windows for python.exe
+                creationflags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
 
             log_file = os.path.join(SERVER_DIR, "data", "qwen_worker.log")
             os.makedirs(os.path.dirname(log_file), exist_ok=True)
 
             env = os.environ.copy()
-            for secret_key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "YOUTUBE_API_KEY"):
+            for secret_key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "YOUTUBE_API_KEY", "DISCORD_BOT_TOKEN"):
                 env.pop(secret_key, None)
             env["PYTHONUNBUFFERED"] = "1"
             env["QWEN_WORKER_PORT"] = str(WORKER_PORT)
@@ -332,6 +347,21 @@ class QwenTTSManager:
             if await cls.is_worker_healthy(url):
                 return True
 
+            py_exe = cls.get_python_executable()
+            norm_py = os.path.normcase(os.path.abspath(py_exe)) if py_exe else None
+            if norm_py and norm_py in _unavailable_pythons:
+                return False
+            if (
+                norm_py
+                and norm_py == os.path.normcase(os.path.abspath(sys.executable))
+                and importlib.util.find_spec("qwen_tts") is None
+            ):
+                _unavailable_pythons.add(norm_py)
+                print(
+                    f"[Qwen3 Manager] Skipping local Qwen3 worker spawn: 'qwen_tts' is not installed in {py_exe}."
+                )
+                return False
+
             status = None
             if await asyncio.to_thread(is_port_in_use, WORKER_PORT):
                 status = await cls.get_worker_status(url)
@@ -355,6 +385,9 @@ class QwenTTSManager:
                     return True
                 if status and status.startswith("error:"):
                     print(f"[Qwen3 Manager] Worker reported initialization failure: {status}")
+                    if norm_py and "No module named" in status:
+                        _unavailable_pythons.add(norm_py)
+                    await cls.shutdown()
                     return False
 
             print("[Qwen3 Manager] Timeout waiting for local Qwen3 Worker initialization.")

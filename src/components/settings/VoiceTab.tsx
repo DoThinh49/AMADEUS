@@ -1,8 +1,9 @@
-import React from 'react';
-import { Activity, AlertTriangle, Globe, Loader2, Radio } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Activity, AlertTriangle, Globe, Loader2, Radio, RefreshCw, Speaker } from 'lucide-react';
 import { AppLanguage, QwenWorkerStatus, TtsFallbackEngine, VoiceSettings } from '../../types/amadeus';
 import { getBcp47Lang, getUiText } from '../../i18n';
 import { DEFAULT_TTS_FALLBACKS } from '../../hooks/usePersistedSettings';
+import { SpeechService } from '../../services/speechService';
 import { EngravedToggleRow } from './EngravedToggleRow';
 import { PlasmaMeter } from './PlasmaMeter';
 
@@ -49,7 +50,28 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
   handleTestVoice,
   isTestingVoice,
   voiceTestError,
-}) => (
+}) => {
+  const [audioOutputs, setAudioOutputs] = useState<{ deviceId: string; label: string }[]>([]);
+  const [loadingOutputs, setLoadingOutputs] = useState(false);
+  const sinkSupported = SpeechService.isOutputDeviceSelectionSupported();
+
+  const refreshAudioOutputs = useCallback(async (requestPerm: boolean) => {
+    setLoadingOutputs(true);
+    try {
+      const list = await SpeechService.listAudioOutputDevices(requestPerm);
+      setAudioOutputs(list);
+    } finally {
+      setLoadingOutputs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sinkSupported) {
+      void refreshAudioOutputs(false);
+    }
+  }, [sinkSupported, refreshAudioOutputs]);
+
+  return (
   <div className="space-y-6">
     {/* Trilingual & Canonical Voice Settings */}
     <div className="p-4 border border-amber-900/60 bg-black/60 space-y-4">
@@ -58,7 +80,7 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
           {t.langSectionTitle}
         </span>
         <span className="text-[10px] font-mono text-zinc-400 uppercase">
-          TRILINGUAL ENGINE
+          MULTILINGUAL ENGINE
         </span>
       </div>
 
@@ -72,8 +94,8 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
             {t.uiLangDesc}
           </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {(['pt', 'en', 'ja'] as AppLanguage[]).map((lCode) => {
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {(['vi', 'en', 'ja', 'pt'] as AppLanguage[]).map((lCode) => {
             const isSelected = currentUiLang === lCode;
             return (
               <button
@@ -108,8 +130,8 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
             {t.convLangDesc}
           </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {(['pt', 'en', 'ja'] as AppLanguage[]).map((lCode) => {
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {(['vi', 'en', 'ja', 'pt'] as AppLanguage[]).map((lCode) => {
             const isSelected = currentConvLang === lCode;
             return (
               <button
@@ -340,18 +362,20 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-zinc-300">{t.voiceSec.neuralVoiceBaseLabel}</span>
             <select
-              value={voiceSettings.neuralVoice || 'pt-BR-FranciscaNeural'}
+              value={voiceSettings.neuralVoice || 'ja-JP-NanamiNeural'}
               onChange={(e) =>
                 onSaveVoiceSettings({ ...voiceSettings, neuralVoice: e.target.value })
               }
               className="h-8 px-3 bg-black border border-amber-900/60 text-amber-100 text-xs outline-none focus:border-orange-400"
             >
+              <option value="ja-JP-NanamiNeural">Nanami Neural (ja-JP)</option>
+              <option value="ja-JP-AoiNeural">Aoi Neural (ja-JP)</option>
+              <option value="vi-VN-HoaiMyNeural">HoaiMy Neural (vi-VN)</option>
+              <option value="vi-VN-NamMinhNeural">NamMinh Neural (vi-VN)</option>
+              <option value="en-US-JennyNeural">Jenny Neural (en-US)</option>
               <option value="pt-BR-FranciscaNeural">Francisca Neural (pt-BR)</option>
               <option value="pt-BR-ThalitaNeural">Thalita Neural (pt-BR)</option>
               <option value="pt-BR-ElzaNeural">Elza Neural (pt-BR)</option>
-              <option value="ja-JP-NanamiNeural">Nanami Neural (ja-JP)</option>
-              <option value="ja-JP-AoiNeural">Aoi Neural (ja-JP)</option>
-              <option value="en-US-JennyNeural">Jenny Neural (en-US)</option>
             </select>
           </div>
         ) : (
@@ -510,6 +534,48 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
       onChange={(microFillersEnabled) => onSaveVoiceSettings({ ...voiceSettings, microFillersEnabled })}
     />
 
+    {/* Audio Output Device Selector (VB-Cable / Cách B Virtual Mic) */}
+    <div className="space-y-2 pt-3 border-t border-amber-900/30">
+      <div className="flex items-center justify-between gap-2">
+        <label className="engraved-label flex items-center gap-1.5 text-xs">
+          <Speaker className="w-3.5 h-3.5 text-amber-400" />
+          <span>{t.voiceSec.audioOutputLabel}</span>
+        </label>
+        {sinkSupported && (
+          <button
+            type="button"
+            onClick={() => void refreshAudioOutputs(true)}
+            disabled={loadingOutputs}
+            className="flex items-center gap-1 px-2 py-0.5 border border-amber-700/50 bg-black/60 hover:border-amber-400 text-[10px] font-mono text-amber-300 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${loadingOutputs ? 'animate-spin' : ''}`} />
+            <span>{t.voiceSec.audioOutputRefresh}</span>
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-zinc-400 font-sans">
+        {sinkSupported ? t.voiceSec.audioOutputDesc : t.voiceSec.audioOutputUnsupported}
+      </p>
+      {sinkSupported && (
+        <select
+          value={voiceSettings.outputDeviceId || ''}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            onSaveVoiceSettings({ ...voiceSettings, outputDeviceId: nextId });
+            void SpeechService.setOutputDevice(nextId);
+          }}
+          className="w-full bg-black/80 border border-amber-900/60 focus:border-amber-400 px-3 py-2 text-xs font-mono text-amber-100 outline-none"
+        >
+          <option value="">{t.voiceSec.audioOutputDefault}</option>
+          {audioOutputs.map((dev) => (
+            <option key={dev.deviceId} value={dev.deviceId}>
+              {dev.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+
     {/* Prosody Plasma Meters: Rate & Pitch */}
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
       <PlasmaMeter
@@ -558,4 +624,5 @@ export const VoiceTab: React.FC<VoiceTabProps> = ({
       )}
     </div>
   </div>
-);
+  );
+};

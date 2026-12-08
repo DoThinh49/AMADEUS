@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   Plus,
   Search,
@@ -110,7 +110,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filtrar registros..."
+            placeholder={t.searchPlaceholder}
             className="w-full bg-black/85 border border-amber-900/60 focus:border-orange-400 rounded-full pl-8 pr-3 py-1.5 text-xs text-amber-100 placeholder-zinc-500 focus:outline-none transition-colors font-sans shadow-inner"
           />
         </div>

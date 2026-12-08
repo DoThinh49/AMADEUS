@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   Copy,
@@ -19,6 +19,7 @@ import {
 import { KURISU_AVATAR_DEFAULT } from '../services/spriteCatalog';
 import { EMOTION_LABELS, getUiText, normalizeAppLang } from '../i18n';
 import { ToolApprovalCard } from './ToolApprovalCard';
+import { PersonaAvatar } from './PersonaAvatar';
 
 interface ChatFeedStreamProps {
   messages: ChatMessage[];
@@ -314,11 +315,7 @@ const ChatMessageRow = React.memo<ChatMessageRowProps>(({
             <circle cx="24" cy="24" r="22" fill="none" stroke="#f97316" strokeWidth="1.2" strokeDasharray="4 3" opacity="0.75" />
           </svg>
           <div className="w-8 h-8 rounded-full border border-orange-400 overflow-hidden bg-[#120e0b] p-0.5 shadow-[0_0_12px_rgba(249,115,22,0.35)]">
-            <img
-              src={personaAvatarUrl}
-              alt={personaName}
-              className="w-full h-full object-cover object-top scale-125"
-            />
+            <PersonaAvatar src={personaAvatarUrl} alt={personaName} />
           </div>
         </div>
       )}

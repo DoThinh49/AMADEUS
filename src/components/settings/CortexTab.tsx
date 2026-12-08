@@ -44,13 +44,13 @@ export const CortexTab: React.FC<CortexTabProps> = ({
         <span className="text-[10px] font-mono text-orange-400 uppercase">
           {tempApiKey.trim().startsWith('gsk_')
             ? 'GROQ CLOUD LPU'
-            : tempApiKey.trim().startsWith('AIza')
+            : tempApiKey.trim().startsWith('AIza') || tempApiKey.trim().startsWith('AQ.')
               ? 'GOOGLE GEMINI'
               : tempApiKey.trim().startsWith('sk-or-')
                 ? 'OPENROUTER'
                 : effectiveServerProvider !== 'offline'
                   ? `SERVER .ENV (${effectiveServerProvider.toUpperCase()})`
-                  : 'MODO OFFLINE'}
+                  : 'OFFLINE MODE'}
         </span>
       </div>
       <p className="text-[11px] text-zinc-400 font-sans leading-relaxed">

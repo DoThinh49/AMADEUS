@@ -6,9 +6,10 @@ const SECRET_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ['ANTHROPIC_KEY', /\bsk-ant-[A-Za-z0-9_-]{16,}\b/g],
   ['API_KEY', /\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{16,}\b/g],
   ['GROQ_KEY', /\bgsk_[A-Za-z0-9_-]{16,}\b/g],
-  ['GOOGLE_KEY', /\bAIza[0-9A-Za-z_-]{20,}\b/g],
+  ['GOOGLE_KEY', /\b(?:AIza|AQ\.)[0-9A-Za-z._-]{20,}\b/g],
   ['GITHUB_TOKEN', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g],
   ['SLACK_TOKEN', /\bxox[baprs]-[A-Za-z0-9-]{12,}\b/g],
+  ['DISCORD_TOKEN', /\b[MNO][A-Za-z0-9_-]{22,28}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,45}\b/g],
   ['AWS_ACCESS_KEY', /\bAKIA[0-9A-Z]{16}\b/g],
   ['JWT', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
 ];

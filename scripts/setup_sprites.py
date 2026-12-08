@@ -65,7 +65,7 @@ def import_from_archive_or_dir(source_path: Path):
     try:
         from optimize_sprites import optimize_sprites
         optimize_sprites(SPRITES_DIR)
-    except Exception:
+    except (Exception, SystemExit):
         pass
     return True
 

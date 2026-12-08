@@ -2,22 +2,50 @@ import { AppLanguage, Emotion } from '../types/amadeus';
 import { PT_UI_TEXT } from './pt';
 import { EN_UI_TEXT } from './en';
 import { JA_UI_TEXT } from './ja';
+import { VI_UI_TEXT } from './vi';
 
 export function normalizeAppLang(lang?: string): AppLanguage {
-  const l = (lang || 'pt').toLowerCase().trim();
+  const l = (lang || 'vi').toLowerCase().trim();
+  if (l.startsWith('vi')) return 'vi';
   if (l.startsWith('en')) return 'en';
   if (l.startsWith('ja') || l.startsWith('jp')) return 'ja';
-  return 'pt';
+  if (l.startsWith('pt')) return 'pt';
+  return 'vi';
 }
 
-export function getBcp47Lang(lang?: string): 'pt-BR' | 'en-US' | 'ja-JP' {
+export function getBcp47Lang(lang?: string): 'vi-VN' | 'pt-BR' | 'en-US' | 'ja-JP' {
   const code = normalizeAppLang(lang);
   if (code === 'en') return 'en-US';
   if (code === 'ja') return 'ja-JP';
-  return 'pt-BR';
+  if (code === 'pt') return 'pt-BR';
+  return 'vi-VN';
 }
 
 export const EMOTION_LABELS: Record<AppLanguage, Record<Emotion, string>> = {
+  vi: {
+    neutral: 'BÌNH THƯỜNG / LẮNG NGHE',
+    happy: 'VUI VẺ / CƯỜI',
+    smile: 'MỈM CƯỜI NHẸ',
+    wink: 'NHÁY MẮT',
+    annoyed: 'BỰC BỘI / CÁU',
+    stern: 'NGHIÊM TÚC / CỨNG RẮN',
+    serious: 'NGHIÊM TÚC',
+    blushing: 'ĐỎ MẶT / NGẠI',
+    flustered: 'LÚNG TÚNG / BỐI RỐI',
+    tsundere: 'TSUNDERE / CHỐNG CHẾ',
+    thinking: 'SUY NGHĨ',
+    analytical: 'PHÂN TÍCH / KHOA HỌC',
+    worried: 'LO LẮNG',
+    sad: 'BUỒN BÃ',
+    holding_back_tears: 'KÌM NƯỚC MẮT',
+    surprised: 'NGẠC NHIÊN',
+    disdain: 'MỈA MAI / XEM THƯỜNG',
+    smug: 'TỰ ĐẮC / TỰ TIN',
+    look_side: 'NHÌN LẢNG ĐI',
+    eyes_closed: 'NHẮM MẮT',
+    puzzled: 'BĂN KHOĂN / KHÓ HIỂU',
+    desperate: 'HOẢNG HỐT',
+  },
   pt: {
     neutral: 'NEUTRA / ATENTA',
     happy: 'FELIZ / SORRINDO',
@@ -93,6 +121,7 @@ export const EMOTION_LABELS: Record<AppLanguage, Record<Emotion, string>> = {
 };
 
 export const UI_TEXT = {
+  vi: VI_UI_TEXT,
   pt: PT_UI_TEXT,
   en: EN_UI_TEXT,
   ja: JA_UI_TEXT,

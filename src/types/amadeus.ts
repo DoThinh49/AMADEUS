@@ -31,7 +31,7 @@ export type CameraFraming = 'closeup' | 'medium' | 'full';
 export type CameraMode = 'auto' | CameraFraming;
 
 export type MouthState = 'closed' | 'half' | 'open';
-export type AppLanguage = 'pt' | 'en' | 'ja';
+export type AppLanguage = 'vi' | 'pt' | 'en' | 'ja';
 export type MicMode = 'ptt' | 'hands_free';
 export type SttKeyMode = 'unified' | 'separate';
 export type TtsFallbackEngine = 'qwen_local' | 'kokoro' | 'edge_rvc' | 'web_speech';
@@ -225,6 +225,29 @@ export interface VoiceSettings {
   prosodyFromAffect?: boolean;
   smartTurnEnabled?: boolean;
   microFillersEnabled?: boolean;
+  /** Audio output sink ID (e.g. VB-Audio Virtual Cable Input) via AudioContext.setSinkId. */
+  outputDeviceId?: string;
+}
+
+export interface DiscordBridgeStatus {
+  configured: boolean;
+  connected: boolean;
+  botUser: string | null;
+  channelId: string | null;
+  replyInChat: boolean;
+  webClients: number;
+  pendingJobs: number;
+  lastError: string | null;
+}
+
+export interface DiscordIncomingJob {
+  jobId: string;
+  channelId: string;
+  messageId: string;
+  author: string;
+  content: string;
+  prompt: string;
+  createdAt: number;
 }
 
 export interface QwenWorkerStatus {

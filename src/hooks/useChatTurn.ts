@@ -133,9 +133,11 @@ export function useChatTurn(params: UseChatTurnParams) {
     prepareTurnVisionPayload,
   } = params;
 
-  const handleSendMessage = async (text: string) => {
+  const handleSendMessage = async (
+    text: string
+  ): Promise<{ response: string; error?: string } | null> => {
     const cleanInput = text.trim();
-    if (!cleanInput && !hasPendingAttachments) return;
+    if (!cleanInput && !hasPendingAttachments) return null;
     const nowMs = Date.now();
     if (
       cleanInput &&
@@ -143,14 +145,14 @@ export function useChatTurn(params: UseChatTurnParams) {
       cleanInput === lastUserSentRef.current.text &&
       nowMs - lastUserSentRef.current.at < 1200
     ) {
-      return;
+      return null;
     }
 
     let preparedVision: PreparedTurnVision = { uiAttachments: [] };
     if (prepareTurnVisionPayload) {
       preparedVision = await prepareTurnVisionPayload(cleanInput);
       if (preparedVision.blockedByConsent) {
-        return;
+        return null;
       }
     }
 
@@ -412,7 +414,7 @@ export function useChatTurn(params: UseChatTurnParams) {
 
       if (result.aborted || !isTurnActive()) {
         speaker?.cancel();
-        return;
+        return null;
       }
 
       if (result.backendOffline) {
@@ -497,7 +499,7 @@ export function useChatTurn(params: UseChatTurnParams) {
         setErrorNotice(result.response);
         setCurrentEmotion('worried');
         setCurrentPose('default');
-        return;
+        return { response: '', error: result.response };
       }
 
       if (result.streamError) {
@@ -511,7 +513,7 @@ export function useChatTurn(params: UseChatTurnParams) {
 
       if (result.learnedMemory) {
         await refreshPersonaMemories(backendHealth);
-        if (!isTurnActive()) return;
+        if (!isTurnActive()) return null;
         setLearnedNotification(`${learnedToastPrefix}: "${result.learnedMemory.title}"`);
       }
 
@@ -569,6 +571,7 @@ export function useChatTurn(params: UseChatTurnParams) {
         } else {
           finalizeStreamedTurn();
         }
+        return { response: fullStreamResponse };
       } else {
         speaker?.cancel();
         const aiMessage: ChatMessage = {
@@ -602,15 +605,17 @@ export function useChatTurn(params: UseChatTurnParams) {
               }
             : undefined
         );
+        return { response: result.response };
       }
     } catch (err: unknown) {
-      if (!isTurnActive()) return;
+      if (!isTurnActive()) return null;
       speaker?.cancel();
       console.error('Failed to query Amadeus:', err);
       setCurrentSubtitle(connectionErrorMsg);
       setErrorNotice(connectionErrorMsg);
       setCurrentEmotion('worried');
       setCurrentPose('default');
+      return { response: '', error: connectionErrorMsg };
     } finally {
       cancelPendingFiller();
       if (isTurnActive()) {
