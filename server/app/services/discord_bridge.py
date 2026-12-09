@@ -9,6 +9,7 @@ Camera, then posts Kurisu's Vietnamese reply back into Discord.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -17,17 +18,22 @@ import re
 import sys
 import time
 import uuid
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import httpx
 import websockets
 from websockets.exceptions import ConnectionClosed
 
 from app.core.config import (
+    VISION_ALLOWED_MIMES,
+    VISION_MAX_IMAGE_BYTES,
+    VISION_MAX_IMAGES_PER_TURN,
     get_discord_bot_token,
     get_discord_channel_id,
     is_discord_reply_in_chat_enabled,
 )
+from app.core.ssrf import validate_ssrf_url_async
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +45,11 @@ DISCORD_MAX_INCOMING_CHARS = 1500
 DISCORD_MAX_REPLY_CHARS = 2000
 DISCORD_JOB_TTL_SEC = 180.0
 DISCORD_MAX_PENDING_JOBS = 64
+DISCORD_IMAGE_ALLOWED_HOSTS = ("cdn.discordapp.com", "media.discordapp.net")
+DISCORD_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+# Floor to a multiple of 3 so base64 length estimate never trips VisionImageAttachment's 2 MB cap.
+DISCORD_MAX_IMAGE_RAW_BYTES = (VISION_MAX_IMAGE_BYTES // 3) * 3
+DISCORD_IMAGE_FETCH_TIMEOUT_SEC = 12.0
 
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+")
 _FATAL_CLOSE_CODES: Dict[int, str] = {
@@ -100,6 +111,77 @@ def chunk_discord_text(text: str, limit: int = DISCORD_MAX_REPLY_CHARS) -> List[
             chunks.append(piece)
         remaining = remaining[split_at:].strip()
     return chunks
+
+
+def detect_image_mime(raw: bytes) -> Optional[str]:
+    """Verifies PNG/JPEG/WebP magic bytes instead of trusting remote Content-Type headers."""
+    if not raw or len(raw) < 12:
+        return None
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def extract_discord_image_candidates(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Extracts up to VISION_MAX_IMAGES_PER_TURN PNG/JPEG/WebP attachment descriptors."""
+    attachments = payload.get("attachments")
+    if not isinstance(attachments, list):
+        return []
+    candidates: List[Dict[str, Any]] = []
+    for att in attachments:
+        if not isinstance(att, dict):
+            continue
+        content_type = str(att.get("content_type") or "").split(";")[0].strip().lower()
+        filename = str(att.get("filename") or "").strip()
+        is_image = (
+            content_type in VISION_ALLOWED_MIMES
+            or filename.lower().endswith(DISCORD_IMAGE_EXTENSIONS)
+        )
+        if not is_image:
+            continue
+        url = str(att.get("url") or "").strip()
+        proxy_url = str(att.get("proxy_url") or "").strip()
+        if not url and not proxy_url:
+            continue
+        try:
+            size = max(0, int(att.get("size") or 0))
+        except (TypeError, ValueError):
+            size = 0
+        clean_label = _CONTROL_RE.sub(" ", filename).strip()[:100] or "discord-image"
+        candidates.append(
+            {
+                "url": url,
+                "proxy_url": proxy_url,
+                "size": size,
+                "label": clean_label,
+            }
+        )
+        if len(candidates) >= VISION_MAX_IMAGES_PER_TURN:
+            break
+    return candidates
+
+
+def _build_discord_proxy_webp_url(proxy_url: str) -> Optional[str]:
+    """Builds a resized WebP media.discordapp.net URL while preserving signed query params."""
+    if not proxy_url:
+        return None
+    try:
+        parsed = urlparse(proxy_url)
+    except Exception:
+        return None
+    if parsed.scheme.lower() != "https" or (parsed.hostname or "").lower() != "media.discordapp.net":
+        return None
+    params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k.lower() not in ("format", "width", "height")
+    ]
+    params.extend([("format", "webp"), ("width", "1280")])
+    return urlunparse(parsed._replace(query=urlencode(params)))
 
 
 class DiscordBridge:
@@ -290,12 +372,11 @@ class DiscordBridge:
                 break
         return ok
 
-    def handle_message_create(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def _is_acceptable_source(self, data: Dict[str, Any]) -> Optional[str]:
         target_channel = get_discord_channel_id()
         channel_id = str(data.get("channel_id") or "")
         if not target_channel or channel_id != target_channel:
             return None
-
         author = data.get("author") or {}
         if not isinstance(author, dict):
             return None
@@ -304,19 +385,140 @@ class DiscordBridge:
         author_id = str(author.get("id") or "")
         if self._bot_user_id and author_id == self._bot_user_id:
             return None
+        return channel_id
+
+    async def _download_single_discord_image(self, url: str) -> Optional[Tuple[str, str]]:
+        ok, safe_url_or_err = await validate_ssrf_url_async(
+            url, allowed_hosts=DISCORD_IMAGE_ALLOWED_HOSTS
+        )
+        if not ok:
+            logger.warning("[Amadeus Discord] Blocked image URL: %s", safe_url_or_err)
+            return None
+
+        headers = {"User-Agent": "OpenAmadeus (https://github.com/lucca3447/OpenAmadeus, 0.5.0)"}
+        try:
+            async with self._get_http().stream(
+                "GET",
+                safe_url_or_err,
+                headers=headers,
+                follow_redirects=False,
+                timeout=DISCORD_IMAGE_FETCH_TIMEOUT_SEC,
+            ) as res:
+                if res.status_code != 200:
+                    logger.debug("[Amadeus Discord] Image fetch status %s for attachment.", res.status_code)
+                    return None
+                cl_raw = res.headers.get("content-length")
+                if cl_raw:
+                    try:
+                        if int(cl_raw) > DISCORD_MAX_IMAGE_RAW_BYTES:
+                            return None
+                    except ValueError:
+                        pass
+                buf = bytearray()
+                async for chunk in res.aiter_bytes(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    if len(buf) + len(chunk) > DISCORD_MAX_IMAGE_RAW_BYTES:
+                        return None
+                    buf.extend(chunk)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug("[Amadeus Discord] Image download failed: %s", exc)
+            return None
+
+        mime = detect_image_mime(bytes(buf))
+        if not mime or mime not in VISION_ALLOWED_MIMES:
+            return None
+        b64 = base64.b64encode(bytes(buf)).decode("ascii")
+        if (len(b64) * 3) // 4 > VISION_MAX_IMAGE_BYTES:
+            return None
+        return mime, b64
+
+    async def fetch_discord_images(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        candidates = extract_discord_image_candidates(data)
+        if not candidates:
+            return []
+        fetched: List[Dict[str, Any]] = []
+        for cand in candidates:
+            url = cand["url"]
+            proxy_url = cand["proxy_url"]
+            size = cand["size"]
+            webp_proxy = _build_discord_proxy_webp_url(proxy_url)
+
+            urls_to_try: List[str] = []
+            if size > DISCORD_MAX_IMAGE_RAW_BYTES:
+                if webp_proxy:
+                    urls_to_try.append(webp_proxy)
+            else:
+                if url:
+                    urls_to_try.append(url)
+                if proxy_url and proxy_url != url:
+                    urls_to_try.append(proxy_url)
+                if webp_proxy and webp_proxy not in urls_to_try:
+                    urls_to_try.append(webp_proxy)
+
+            for target_url in urls_to_try:
+                result = await self._download_single_discord_image(target_url)
+                if result is not None:
+                    mime, b64 = result
+                    fetched.append(
+                        {
+                            "mimeType": mime,
+                            "data": b64,
+                            "source": "file",
+                            "label": cand["label"],
+                        }
+                    )
+                    break
+        return fetched[:VISION_MAX_IMAGES_PER_TURN]
+
+    async def _process_message_create(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if not self._is_acceptable_source(data):
+            return None
+        images: List[Dict[str, Any]] = []
+        if extract_discord_image_candidates(data):
+            images = await self.fetch_discord_images(data)
+        return self.handle_message_create(data, images=images)
+
+    def handle_message_create(
+        self,
+        data: Dict[str, Any],
+        images: Optional[List[Dict[str, Any]]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        channel_id = self._is_acceptable_source(data)
+        if not channel_id:
+            return None
 
         content = sanitize_discord_message(str(data.get("content") or ""), self._bot_user_id)
-        if not content:
+        clean_images: List[Dict[str, Any]] = [
+            {
+                "mimeType": str(img["mimeType"]),
+                "data": str(img["data"]),
+                "source": str(img.get("source") or "file"),
+                "label": str(img.get("label") or "discord-image")[:100],
+            }
+            for img in (images or [])
+            if isinstance(img, dict)
+            and img.get("data")
+            and img.get("mimeType") in VISION_ALLOWED_MIMES
+        ][:VISION_MAX_IMAGES_PER_TURN]
+
+        if not content and not clean_images:
             return None
 
         author_name = extract_author_name(data)
+        prompt_body = content or (
+            f"(đã gửi {len(clean_images)} ảnh — hãy xem kỹ và nhận xét tự nhiên)"
+        )
         job: Dict[str, Any] = {
             "jobId": uuid.uuid4().hex[:12],
             "channelId": channel_id,
             "messageId": str(data.get("id") or ""),
             "author": author_name,
             "content": content,
-            "prompt": f"[Discord - {author_name}]: {content}",
+            "prompt": f"[Discord - {author_name}]: {prompt_body}",
+            "images": clean_images,
             "createdAt": time.time(),
         }
 
@@ -332,7 +534,13 @@ class DiscordBridge:
             pass
 
         if self._subscribers:
-            self._pending_jobs[job["jobId"]] = job
+            # Store lightweight metadata only so base64 image payloads aren't pinned in _pending_jobs.
+            self._pending_jobs[job["jobId"]] = {
+                "jobId": job["jobId"],
+                "channelId": job["channelId"],
+                "messageId": job["messageId"],
+                "createdAt": job["createdAt"],
+            }
             # Route to the most recently attached web UI tab so multiple open tabs don't double-answer.
             target_q = self._subscribers[-1]
             if target_q.full():
@@ -365,6 +573,7 @@ class DiscordBridge:
                 canonicalVoice=False,
                 allowModelFallback=True,
                 allowOfflineSimulatorFallback=False,
+                images=job.get("images") or [],
             )
             res = await orchestrator.handle_chat(req)
             if not res.error and res.response and res.response.strip():
@@ -526,7 +735,9 @@ class DiscordBridge:
                                 backoff = 2.0
                                 self._broadcast_status()
                             elif event_type == "MESSAGE_CREATE":
-                                self.handle_message_create(event_data)
+                                msg_task = asyncio.create_task(self._process_message_create(event_data))
+                                self._fallback_tasks.add(msg_task)
+                                msg_task.add_done_callback(self._fallback_tasks.discard)
             except asyncio.CancelledError:
                 raise
             except ConnectionClosed as exc:

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiscordBridgeStatus, DiscordIncomingJob } from '../types/amadeus';
+import type { VisionImagePayload } from '../services/vision/types';
 import { BackendService, type BackendHealth } from '../services/backendService';
 
 export interface SendMessageOutcome {
@@ -12,7 +13,10 @@ interface UseDiscordBridgeParams {
   backendHealth: BackendHealth | null;
   isProcessing: boolean;
   isSpeaking: boolean;
-  handleSendMessage: (text: string) => Promise<SendMessageOutcome | null>;
+  handleSendMessage: (
+    text: string,
+    externalImages?: VisionImagePayload[]
+  ) => Promise<SendMessageOutcome | null>;
 }
 
 /**
@@ -70,7 +74,8 @@ export function useDiscordBridge({
       try {
         const parsed = JSON.parse(ev.data);
         const job = parsed?.job as DiscordIncomingJob | undefined;
-        if (!job?.jobId || !job?.prompt) return;
+        const hasImages = Array.isArray(job?.images) && job.images.length > 0;
+        if (!job?.jobId || (!job?.prompt && !hasImages)) return;
         if (queueRef.current.length >= 20) queueRef.current.shift();
         queueRef.current.push(job);
         setQueueVersion((v) => v + 1);
@@ -101,7 +106,16 @@ export function useDiscordBridge({
 
     void (async () => {
       try {
-        const outcome = await handleSendRef.current(nextJob.prompt);
+        const externalImages: VisionImagePayload[] | undefined =
+          Array.isArray(nextJob.images) && nextJob.images.length > 0
+            ? nextJob.images.map((img) => ({
+                data: img.data,
+                mimeType: img.mimeType,
+                source: img.source || 'file',
+                label: img.label,
+              }))
+            : undefined;
+        const outcome = await handleSendRef.current(nextJob.prompt, externalImages);
         await BackendService.postDiscordReply(
           nextJob.jobId,
           outcome?.response || '',

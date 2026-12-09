@@ -240,6 +240,13 @@ export interface DiscordBridgeStatus {
   lastError: string | null;
 }
 
+export interface DiscordIncomingImage {
+  data: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  source?: 'screen' | 'camera' | 'file' | 'clipboard';
+  label?: string;
+}
+
 export interface DiscordIncomingJob {
   jobId: string;
   channelId: string;
@@ -247,6 +254,7 @@ export interface DiscordIncomingJob {
   author: string;
   content: string;
   prompt: string;
+  images?: DiscordIncomingImage[];
   createdAt: number;
 }
 

@@ -5,6 +5,7 @@ import {
   CallSession,
   CameraFraming,
   CharacterPose,
+  ChatAttachmentMeta,
   ChatMessage,
   ClientTurnTelemetry,
   Emotion,
@@ -16,6 +17,7 @@ import {
 import { AIStatus, ModelOption, inferListeningReaction } from '../services/llmCatalog';
 import { BackendHealth, BackendService } from '../services/backendService';
 import type { PreparedTurnVision } from './useVision';
+import type { VisionImagePayload } from '../services/vision/types';
 import { SessionCache } from '../services/sessionCache';
 import { SentenceSpeaker, SpeakOptions, SpeechService } from '../services/speechService';
 import { preloadEmotionSprites } from '../services/spriteCatalog';
@@ -134,13 +136,26 @@ export function useChatTurn(params: UseChatTurnParams) {
   } = params;
 
   const handleSendMessage = async (
-    text: string
+    text: string,
+    externalImages?: VisionImagePayload[]
   ): Promise<{ response: string; error?: string } | null> => {
     const cleanInput = text.trim();
-    if (!cleanInput && !hasPendingAttachments) return null;
+    const safeExternalImages: VisionImagePayload[] = Array.isArray(externalImages)
+      ? externalImages
+          .filter((img) => Boolean(img?.data && img?.mimeType))
+          .slice(0, 4)
+          .map((img) => ({
+            data: img.data,
+            mimeType: img.mimeType,
+            source: img.source || 'file',
+            label: img.label,
+          }))
+      : [];
+    if (!cleanInput && !hasPendingAttachments && safeExternalImages.length === 0) return null;
     const nowMs = Date.now();
     if (
       cleanInput &&
+      safeExternalImages.length === 0 &&
       isProcessing &&
       cleanInput === lastUserSentRef.current.text &&
       nowMs - lastUserSentRef.current.at < 1200
@@ -149,7 +164,21 @@ export function useChatTurn(params: UseChatTurnParams) {
     }
 
     let preparedVision: PreparedTurnVision = { uiAttachments: [] };
-    if (prepareTurnVisionPayload) {
+    if (safeExternalImages.length > 0) {
+      // Bypass local screen/camera capture & consent modal so remote Discord images never stall or leak local screen frames.
+      const externalUiAttachments: ChatAttachmentMeta[] = safeExternalImages.map((img) => ({
+        id: newId(),
+        kind: img.source || 'file',
+        label: img.label || 'Discord Image',
+        previewDataUrl: img.data.startsWith('data:')
+          ? img.data
+          : `data:${img.mimeType};base64,${img.data}`,
+      }));
+      preparedVision = {
+        uiAttachments: externalUiAttachments,
+        visionOpts: { images: safeExternalImages },
+      };
+    } else if (prepareTurnVisionPayload) {
       preparedVision = await prepareTurnVisionPayload(cleanInput);
       if (preparedVision.blockedByConsent) {
         return null;
