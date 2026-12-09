@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AffectState,
   CameraFraming,
+  CameraMode,
   CharacterPose,
   ChatMessage,
   Emotion,
@@ -26,8 +27,8 @@ import { ChatFeedStream } from './components/ChatFeedStream';
 import { CompanionPanel } from './components/CompanionPanel';
 import { PromptBar } from './components/PromptBar';
 import { ToolApprovalCard } from './components/ToolApprovalCard';
-import { Phone, X, Sparkles, Eye, Upload } from 'lucide-react';
-import { normalizeAppLang } from './i18n';
+import { Phone, X, Sparkles, Eye, Upload, Camera, Heart, Link2, Check, Maximize2, Minimize2 } from 'lucide-react';
+import { EMOTION_LABELS, normalizeAppLang } from './i18n';
 import { usePersistedSettings } from './hooks/usePersistedSettings';
 import { useToolApprovals } from './hooks/useToolApprovals';
 import { useIdleInitiative } from './hooks/useIdleInitiative';
@@ -46,9 +47,40 @@ import { LegalNoticeModal } from './components/LegalNoticeModal';
 
 // Bounded cold-start retries for local FastAPI/Tauri sidecar boot (non-blocking)
 const BOOT_RETRY_DELAYS_MS = [1500, 3000, 5000];
+const OBS_CAMERA_CYCLE: CameraMode[] = ['closeup', 'medium', 'full', 'auto'];
+
+function readBootObsParams(): { obs: boolean; hud: boolean | null; cam: CameraMode | null } {
+  if (typeof window === 'undefined') return { obs: false, hud: null, cam: null };
+  const params = new URLSearchParams(window.location.search);
+  const obsRaw = params.get('obs');
+  const obs = obsRaw === '1' || obsRaw === 'true';
+  const hudRaw = params.get('hud');
+  const hud = hudRaw === '0' || hudRaw === 'false' ? false : hudRaw === '1' || hudRaw === 'true' ? true : null;
+  const camRaw = params.get('cam');
+  const cam: CameraMode | null =
+    camRaw === 'auto' || camRaw === 'closeup' || camRaw === 'medium' || camRaw === 'full' ? camRaw : null;
+  return { obs, hud, cam };
+}
 
 export const App: React.FC = () => {
-  const [callState, setCallState] = useState<'incoming' | 'connected' | 'disconnected'>('incoming');
+  const bootObsRef = useRef(readBootObsParams());
+  const [callState, setCallState] = useState<'incoming' | 'connected' | 'disconnected'>(() =>
+    bootObsRef.current.obs ? 'connected' : 'incoming'
+  );
+  const [obsMode, setObsMode] = useState<boolean>(() => bootObsRef.current.obs);
+  const [obsShowEmotionHud, setObsShowEmotionHud] = useState<boolean>(() => {
+    if (bootObsRef.current.hud !== null) return bootObsRef.current.hud;
+    try {
+      return localStorage.getItem('amadeus_obs_emotion_hud') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [obsHintVisible, setObsHintVisible] = useState<boolean>(false);
+  const [obsUrlCopied, setObsUrlCopied] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const obsHintTimerRef = useRef<number | null>(null);
+  const obsCopyTimerRef = useRef<number | null>(null);
   const activeTurnIdRef = useRef(0);
   const mountedRef = useRef(true);
   const lastUserSentRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
@@ -535,6 +567,99 @@ export const App: React.FC = () => {
     setCallState('disconnected');
   };
 
+  useEffect(() => {
+    if (bootObsRef.current.cam) {
+      handleSaveDefaultCamera(bootObsRef.current.cam);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleEnterObsMode = useCallback(() => {
+    handleSwitchViewMode('call');
+    setObsMode(true);
+    setObsHintVisible(true);
+    if (obsHintTimerRef.current !== null) window.clearTimeout(obsHintTimerRef.current);
+    obsHintTimerRef.current = window.setTimeout(() => {
+      obsHintTimerRef.current = null;
+      setObsHintVisible(false);
+    }, 3400);
+  }, [handleSwitchViewMode]);
+
+  const handleExitObsMode = useCallback(() => {
+    setObsMode(false);
+    setObsHintVisible(false);
+    if (obsHintTimerRef.current !== null) {
+      window.clearTimeout(obsHintTimerRef.current);
+      obsHintTimerRef.current = null;
+    }
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  const handleToggleObsEmotionHud = useCallback(() => {
+    setObsShowEmotionHud((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('amadeus_obs_emotion_hud', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const handleCycleObsCamera = useCallback(() => {
+    const idx = OBS_CAMERA_CYCLE.indexOf(defaultCamera);
+    const nextCam = OBS_CAMERA_CYCLE[(idx + 1) % OBS_CAMERA_CYCLE.length];
+    handleSaveDefaultCamera(nextCam);
+  }, [defaultCamera, handleSaveDefaultCamera]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  const handleCopyObsUrl = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams({ obs: '1' });
+    if (!obsShowEmotionHud) params.set('hud', '0');
+    if (defaultCamera !== 'auto') params.set('cam', defaultCamera);
+    const url = `${window.location.origin}/?${params.toString()}`;
+    void navigator.clipboard?.writeText(url).catch(() => {});
+    setObsUrlCopied(true);
+    if (obsCopyTimerRef.current !== null) window.clearTimeout(obsCopyTimerRef.current);
+    obsCopyTimerRef.current = window.setTimeout(() => {
+      obsCopyTimerRef.current = null;
+      setObsUrlCopied(false);
+    }, 2000);
+  }, [obsShowEmotionHud, defaultCamera]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      if (obsHintTimerRef.current !== null) window.clearTimeout(obsHintTimerRef.current);
+      if (obsCopyTimerRef.current !== null) window.clearTimeout(obsCopyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!obsMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleExitObsMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [obsMode, handleExitObsMode]);
+
   if (callState === 'incoming') {
     return (
       <IncomingCallScreen
@@ -603,45 +728,49 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <CallHeader
-        lang={uiLang}
-        uiLang={uiLang}
-        convLang={convLang}
-        viewMode={viewMode}
-        onSwitchViewMode={handleSwitchViewMode}
-        scanlines={scanlines}
-        onToggleScanlines={() => handleToggleScanlines()}
-        onToggleSidebar={handleToggleSidebar}
-        isCalling={true}
-        aiStatus={aiStatus}
-        personaName={persona.name}
-        onNewCall={() => handleNewSession()}
-        backendHealth={backendHealth}
-        backendChecked={backendChecked}
-        onRetryBackend={() => void handleRetryBackend()}
-        onOpenLegal={() => setIsLegalModalOpen(true)}
-        voiceSettings={voiceSettings}
-        llmSettings={llmSettings}
-        onOpenSettingsWithSection={handleOpenSettingsWithSection}
-        ttfaMs={ttfaMs}
-        lastTurnTelemetry={lastTurnTelemetry}
-        onChangeUiLang={handleSelectUiLang}
-        onChangeConvLang={handleSelectConvLang}
-        onToggleCanonicalJp={() =>
-          handleSaveVoiceSettings({ ...voiceSettings, canonicalJpVoice: !voiceSettings.canonicalJpVoice })
-        }
-        visionLive={vision.screenActive || vision.cameraActive}
-        visionModeLabel={
-          vision.visionSettings.engineMode === 'local'
-            ? 'LOCAL'
-            : vision.visionSettings.engineMode === 'dedicated_cloud'
-              ? 'DEDIC.'
-              : 'AUTO'
-        }
-        discordStatus={discordStatus}
-      />
+      {!obsMode && (
+        <CallHeader
+          lang={uiLang}
+          uiLang={uiLang}
+          convLang={convLang}
+          viewMode={viewMode}
+          onSwitchViewMode={handleSwitchViewMode}
+          obsMode={obsMode}
+          onEnterObsMode={handleEnterObsMode}
+          scanlines={scanlines}
+          onToggleScanlines={() => handleToggleScanlines()}
+          onToggleSidebar={handleToggleSidebar}
+          isCalling={true}
+          aiStatus={aiStatus}
+          personaName={persona.name}
+          onNewCall={() => handleNewSession()}
+          backendHealth={backendHealth}
+          backendChecked={backendChecked}
+          onRetryBackend={() => void handleRetryBackend()}
+          onOpenLegal={() => setIsLegalModalOpen(true)}
+          voiceSettings={voiceSettings}
+          llmSettings={llmSettings}
+          onOpenSettingsWithSection={handleOpenSettingsWithSection}
+          ttfaMs={ttfaMs}
+          lastTurnTelemetry={lastTurnTelemetry}
+          onChangeUiLang={handleSelectUiLang}
+          onChangeConvLang={handleSelectConvLang}
+          onToggleCanonicalJp={() =>
+            handleSaveVoiceSettings({ ...voiceSettings, canonicalJpVoice: !voiceSettings.canonicalJpVoice })
+          }
+          visionLive={vision.screenActive || vision.cameraActive}
+          visionModeLabel={
+            vision.visionSettings.engineMode === 'local'
+              ? 'LOCAL'
+              : vision.visionSettings.engineMode === 'dedicated_cloud'
+                ? 'DEDIC.'
+                : 'AUTO'
+          }
+          discordStatus={discordStatus}
+        />
+      )}
 
-      {vision.visionError && (
+      {!obsMode && vision.visionError && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-2xl px-4">
           <div className="flex items-start gap-2 p-2.5 rounded border border-amber-500/50 bg-[#261505]/95 text-amber-200 text-xs font-sans shadow-lg">
             <Eye className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
@@ -653,7 +782,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {learnedNotification && (
+      {!obsMode && learnedNotification && (
         <div className="absolute top-16 right-6 z-50 px-4 py-2 rounded bg-[#1b152b] border border-purple-500 text-purple-200 text-xs shadow-[0_0_20px_rgba(168,85,247,0.4)] flex items-center gap-2 animate-bounce font-mono">
           <Sparkles className="w-4 h-4 text-purple-400" />
           <span className="font-bold">{learnedNotification}</span>
@@ -669,7 +798,97 @@ export const App: React.FC = () => {
       )}
 
       <div className="flex-1 flex overflow-hidden relative z-10">
-        {viewMode === 'terminal' ? (
+        {obsMode ? (
+          <main className="relative flex-1 w-full h-screen overflow-hidden flex items-center justify-center">
+            <AmadeusSpriteView
+              lang={uiLang}
+              emotion={currentEmotion}
+              pose={currentPose}
+              camera={currentCamera}
+              cameraMode={defaultCamera}
+              onChangeCameraMode={handleSaveDefaultCamera}
+              isListening={isListening}
+              isProcessing={isProcessing}
+              memoryPulse={memoryPulse}
+              isSpeaking={isSpeaking}
+              scanlines={scanlines}
+              cleanStage={true}
+              className="h-full w-full"
+            />
+
+            {/* Large Minimal Emotion Label Only (bottom-left, no box chrome) */}
+            {obsShowEmotionHud && (
+              <div className="absolute bottom-5 left-6 z-20 pointer-events-none select-none">
+                <span
+                  className="font-mono text-2xl sm:text-3xl font-extrabold uppercase tracking-wider text-orange-400"
+                  style={{
+                    textShadow: '0 2px 10px rgba(0, 0, 0, 0.98), 0 0 18px rgba(249, 115, 22, 0.45)',
+                  }}
+                >
+                  {EMOTION_LABELS[normalizeAppLang(uiLang)][currentEmotion] || currentEmotion}
+                </span>
+              </div>
+            )}
+
+            {/* Brief Auto-Fading Toast When Entering OBS Mode Manually */}
+            {obsHintVisible && (
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded border border-emerald-500/50 bg-[#071610]/90 text-emerald-200 text-xs font-mono shadow-lg pointer-events-none">
+                {t.header.obsHint}
+              </div>
+            )}
+
+            {/* Hover-Only Corner OBS Controls (invisible unless hovered — never captured in OBS) */}
+            <div className="absolute top-2 right-2 z-50 p-2 opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+              <div className="flex items-center gap-1.5 px-2 py-1.5 rounded border border-orange-500/40 bg-[#0d0c0e]/95 backdrop-blur-md shadow-xl text-[10px] font-mono">
+                <button
+                  type="button"
+                  onClick={handleCycleObsCamera}
+                  className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-700 bg-zinc-900 text-amber-200 hover:border-orange-500 hover:text-white transition-colors"
+                >
+                  <Camera className="w-3 h-3 text-orange-400" />
+                  <span>{defaultCamera.toUpperCase()}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleObsEmotionHud}
+                  className={`flex items-center gap-1 px-2 py-1 rounded border transition-colors ${
+                    obsShowEmotionHud
+                      ? 'border-orange-500/60 bg-orange-950/50 text-orange-200'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Heart className="w-3 h-3" />
+                  <span>{obsShowEmotionHud ? t.header.obsHudOn : t.header.obsHudOff}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyObsUrl}
+                  className="flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/50 bg-emerald-950/50 text-emerald-200 hover:bg-emerald-900/60 transition-colors"
+                >
+                  {obsUrlCopied ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                  <span>{obsUrlCopied ? t.header.obsCopied : t.header.obsCopyUrl}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleFullscreen}
+                  title={t.header.obsFullscreen}
+                  className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-500 hover:text-white transition-colors"
+                >
+                  {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                  <span className="hidden md:inline">{t.header.obsFullscreen}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExitObsMode}
+                  className="flex items-center gap-1 px-2 py-1 rounded border border-rose-500/50 bg-rose-950/60 text-rose-200 hover:bg-rose-900/70 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  <span>{t.header.obsExit}</span>
+                </button>
+              </div>
+            </div>
+          </main>
+        ) : viewMode === 'terminal' ? (
           <>
             <AppSidebar
               lang={uiLang}
@@ -895,19 +1114,21 @@ export const App: React.FC = () => {
         />
       )}
 
-      <VisionPipOverlay
-        screenStream={vision.screenStream}
-        cameraStream={vision.cameraStream}
-        isPaused={vision.isPaused}
-        onTogglePause={() => vision.setIsPaused((prev) => !prev)}
-        onStopScreen={vision.stopScreen}
-        onStopCamera={vision.stopCamera}
-        engineMode={vision.visionSettings.engineMode}
-        effectiveCloudProvider={vision.effectiveCloudProvider}
-        lastFrameSentAt={vision.lastFrameSentAt}
-        proactivePausedReason={proactivePausedReason}
-        lang={uiLang}
-      />
+      {!obsMode && (
+        <VisionPipOverlay
+          screenStream={vision.screenStream}
+          cameraStream={vision.cameraStream}
+          isPaused={vision.isPaused}
+          onTogglePause={() => vision.setIsPaused((prev) => !prev)}
+          onStopScreen={vision.stopScreen}
+          onStopCamera={vision.stopCamera}
+          engineMode={vision.visionSettings.engineMode}
+          effectiveCloudProvider={vision.effectiveCloudProvider}
+          lastFrameSentAt={vision.lastFrameSentAt}
+          proactivePausedReason={proactivePausedReason}
+          lang={uiLang}
+        />
+      )}
 
       {vision.pendingConsent && (
         <CloudVisionConsentModal

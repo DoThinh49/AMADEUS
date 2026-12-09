@@ -23,6 +23,7 @@ interface AmadeusSpriteViewProps {
   isProcessing?: boolean;
   memoryPulse?: number;
   scanlines?: boolean;
+  cleanStage?: boolean;
   className?: string;
   lang?: string;
 }
@@ -53,6 +54,7 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
   isProcessing = false,
   memoryPulse = 0,
   scanlines = false,
+  cleanStage = false,
   className = '',
   lang,
 }) => {
@@ -346,6 +348,12 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
     return () => clearTimeout(t);
   }, [memoryPulse]);
 
+  useEffect(() => {
+    if (!cleanStage) return;
+    parallaxRef.current = { x: 0, y: 0 };
+    syncStageDom(isSpeaking, isListening);
+  }, [cleanStage]);
+
   const [imageError, setImageError] = useState(false);
   useEffect(() => {
     setImageError(false);
@@ -365,7 +373,7 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
     <div
       className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none ${className}`}
       onMouseMove={(e) => {
-        if (mouseRafRef.current) return;
+        if (cleanStage || mouseRafRef.current) return;
         const rect = e.currentTarget.getBoundingClientRect();
         const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
         const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
@@ -376,6 +384,7 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
         });
       }}
       onMouseLeave={() => {
+        if (cleanStage) return;
         if (mouseRafRef.current) {
           cancelAnimationFrame(mouseRafRef.current);
           mouseRafRef.current = null;
@@ -390,34 +399,36 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
       <div className="absolute bottom-2.5 left-2.5 w-3 h-3 border-b border-l border-orange-500/50 pointer-events-none z-20" />
       <div className="absolute bottom-2.5 right-2.5 w-3 h-3 border-b border-r border-orange-500/50 pointer-events-none z-20" />
 
-      {/* Top Centered Position & Camera Control Bar */}
-      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleCyclePose}
-          title={t.togglePoseTitle}
-          className="copper-capsule flex items-center gap-1.5 px-3 py-1 text-[10px] font-mono text-amber-200 hover:text-white whitespace-nowrap"
-        >
-          <User className="w-3 h-3 text-orange-400 shrink-0" />
-          <span className="engraved-serif font-bold tracking-wider">
-            {(t.poses as Record<string, string>)[poseOverride] || POSE_LABELS[poseOverride]}
-          </span>
-        </button>
+      {/* Top Centered Position & Camera Control Bar (hidden in OBS clean stage) */}
+      {!cleanStage && (
+        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCyclePose}
+            title={t.togglePoseTitle}
+            className="copper-capsule flex items-center gap-1.5 px-3 py-1 text-[10px] font-mono text-amber-200 hover:text-white whitespace-nowrap"
+          >
+            <User className="w-3 h-3 text-orange-400 shrink-0" />
+            <span className="engraved-serif font-bold tracking-wider">
+              {(t.poses as Record<string, string>)[poseOverride] || POSE_LABELS[poseOverride]}
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={handleCycleCamera}
-          title={t.toggleCameraTitle}
-          className="copper-capsule flex items-center gap-1.5 px-3 py-1 text-[10px] font-mono text-amber-200 hover:text-white whitespace-nowrap"
-        >
-          <Camera className="w-3 h-3 text-orange-400 shrink-0" />
-          <span className="engraved-serif font-bold tracking-wider">
-            {cameraMode === 'auto'
-              ? `AUTO · ${(t.cameras as Record<string, string>)[activeCamera] || CAMERA_LABELS[activeCamera]}`
-              : (t.cameras as Record<string, string>)[activeCamera] || CAMERA_LABELS[activeCamera]}
-          </span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleCycleCamera}
+            title={t.toggleCameraTitle}
+            className="copper-capsule flex items-center gap-1.5 px-3 py-1 text-[10px] font-mono text-amber-200 hover:text-white whitespace-nowrap"
+          >
+            <Camera className="w-3 h-3 text-orange-400 shrink-0" />
+            <span className="engraved-serif font-bold tracking-wider">
+              {cameraMode === 'auto'
+                ? `AUTO · ${(t.cameras as Record<string, string>)[activeCamera] || CAMERA_LABELS[activeCamera]}`
+                : (t.cameras as Record<string, string>)[activeCamera] || CAMERA_LABELS[activeCamera]}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Concentric Clockwork Astrolabe Rings behind Kurisu (centered) */}
       <div
@@ -437,11 +448,15 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
       {/* Centered Character Sprite Stage */}
       <div
         ref={spriteStageRef}
-        className="relative z-10 w-full h-full flex items-center justify-center pointer-events-none pt-11 pb-2 px-2 transition-transform duration-150 ease-out"
+        className={`relative z-10 w-full h-full flex justify-center pointer-events-none transition-transform duration-150 ease-out ${
+          cleanStage ? 'items-end pt-2 pb-0 px-0' : 'items-center pt-11 pb-2 px-2'
+        }`}
       >
         {!imageError ? (
           <div
-            className={`relative w-full h-full flex items-center justify-center ${breatheClass} ${
+            className={`relative w-full h-full flex justify-center ${
+              cleanStage ? 'items-end' : 'items-center'
+            } ${breatheClass} ${
               isPoseShifting ? 'animate-amadeus-pose-shift' : ''
             } ${isGlitching ? 'animate-amadeus-glitch' : ''}`}
           >
@@ -450,7 +465,11 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
                 src={prevFrameUrl}
                 alt=""
                 aria-hidden="true"
-                className="absolute inset-0 m-auto max-h-full max-w-full w-auto h-auto object-contain object-center animate-fadeOutQuick pointer-events-none"
+                className={
+                  cleanStage
+                    ? 'absolute inset-x-0 bottom-0 mx-auto h-full max-h-full max-w-full w-auto object-contain object-bottom animate-fadeOutQuick pointer-events-none'
+                    : 'absolute inset-0 m-auto max-h-full max-w-full w-auto h-auto object-contain object-center animate-fadeOutQuick pointer-events-none'
+                }
                 draggable={false}
               />
             )}
@@ -459,7 +478,11 @@ export const AmadeusSpriteView: React.FC<AmadeusSpriteViewProps> = React.memo(({
               ref={spriteImgRef}
               src={currentFrameUrl}
               alt="OpenAmadeus Companion Sprite"
-              className="mx-auto my-auto max-h-full max-w-full w-auto h-auto object-contain object-center transition-opacity duration-150"
+              className={
+                cleanStage
+                  ? 'mx-auto h-full max-h-full max-w-full w-auto object-contain object-bottom transition-opacity duration-150'
+                  : 'mx-auto my-auto max-h-full max-w-full w-auto h-auto object-contain object-center transition-opacity duration-150'
+              }
               style={{
                 filter: 'drop-shadow(0 0 28px rgba(249, 115, 22, 0.24))',
               }}
